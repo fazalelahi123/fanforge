@@ -120,7 +120,7 @@ function PredictionCenter() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const token    = getFanTokenContract(CONTRACT_ADDRESSES.fanToken, signer);
-      const tx = await token.approve(CONTRACT_ADDRESSES.predictionMarket, ethers.MaxUint256);
+      const tx = await token.approve(CONTRACT_ADDRESSES.predictionMarket, ethers.MaxUint256, { gasLimit: 100_000 });
       await tx.wait();
       setApproveTx({ status: "success", hash: tx.hash, message: "Approved." });
       await loadMarkets();
@@ -135,7 +135,7 @@ function PredictionCenter() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const pm       = getPredictionMarketContract(signer);
-      const tx = await pm.submitPrediction(market.id, BigInt(playerId));
+      const tx = await pm.submitPrediction(market.id, BigInt(playerId), { gasLimit: 200_000 });
       await tx.wait();
       setSubmitTx({ status: "success", hash: tx.hash, message: "Prediction submitted on-chain!" });
       setSelectedId(null);
@@ -151,7 +151,7 @@ function PredictionCenter() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const pm       = getPredictionMarketContract(signer);
-      const tx = await pm.claimReward(marketId);
+      const tx = await pm.claimReward(marketId, { gasLimit: 150_000 });
       await tx.wait();
       setClaimTxs((prev) => ({
         ...prev,

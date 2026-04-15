@@ -101,7 +101,7 @@ function FaucetPanel() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const faucet   = getWireFaucetContract(signer);
-      const tx = await faucet.claim();
+      const tx = await faucet.claim({ gasLimit: 80_000 });
       await tx.wait();
       setWireTx({ status: "success", hash: tx.hash, message: "Claimed 0.5 WIRE!" });
       await loadInfo();
@@ -116,7 +116,7 @@ function FaucetPanel() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const faucet   = getFanTokenFaucetContract(signer);
-      const tx = await faucet.claim();
+      const tx = await faucet.claim({ gasLimit: 120_000 });
       await tx.wait();
       setFanTx({ status: "success", hash: tx.hash, message: "Claimed 1,000 fan tokens!" });
       await loadInfo();
@@ -131,7 +131,7 @@ function FaucetPanel() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const usdt     = getMockUsdtContract(signer);
-      const tx = await usdt.faucet();
+      const tx = await usdt.faucet({ gasLimit: 80_000 });
       await tx.wait();
       setUsdtTx({ status: "success", hash: tx.hash, message: "Claimed 1,000 dUSDT!" });
       await loadInfo();

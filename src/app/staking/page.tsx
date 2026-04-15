@@ -102,7 +102,8 @@ function StakingPanel() {
       const token    = getFanTokenContract(CONTRACT_ADDRESSES.fanToken, signer);
       const tx = await token.approve(
         CONTRACT_ADDRESSES.fanStaking,
-        ethers.MaxUint256
+        ethers.MaxUint256,
+        { gasLimit: 100_000 }
       );
       await tx.wait();
       setApproveTx({ status: "success", hash: tx.hash, message: "Approval confirmed." });
@@ -119,7 +120,7 @@ function StakingPanel() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const staking  = getFanStakingContract(signer);
-      const tx = await staking.stake(parseToken(stakeAmt));
+      const tx = await staking.stake(parseToken(stakeAmt), { gasLimit: 200_000 });
       await tx.wait();
       setStakeTx({ status: "success", hash: tx.hash, message: `Staked ${stakeAmt} tokens.` });
       setStakeAmt("");
@@ -136,7 +137,7 @@ function StakingPanel() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const staking  = getFanStakingContract(signer);
-      const tx = await staking.unstake(parseToken(unstakeAmt));
+      const tx = await staking.unstake(parseToken(unstakeAmt), { gasLimit: 200_000 });
       await tx.wait();
       setUnstakeTx({ status: "success", hash: tx.hash, message: `Unstaked ${unstakeAmt} tokens.` });
       setUnstakeAmt("");
@@ -152,7 +153,7 @@ function StakingPanel() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const staking  = getFanStakingContract(signer);
-      const tx = await staking.claimReward();
+      const tx = await staking.claimReward({ gasLimit: 150_000 });
       await tx.wait();
       setClaimTx({ status: "success", hash: tx.hash, message: "Rewards claimed!" });
       await loadInfo();

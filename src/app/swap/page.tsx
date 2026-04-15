@@ -140,8 +140,8 @@ function SwapPanel() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const appTx = tokenIn === "FAN"
-        ? await getFanTokenContract(CONTRACT_ADDRESSES.fanToken, signer).approve(CONTRACT_ADDRESSES.demoSwap, ethers.MaxUint256)
-        : await getMockUsdtContract(signer).approve(CONTRACT_ADDRESSES.demoSwap, ethers.MaxUint256);
+        ? await getFanTokenContract(CONTRACT_ADDRESSES.fanToken, signer).approve(CONTRACT_ADDRESSES.demoSwap, ethers.MaxUint256, { gasLimit: 100_000 })
+        : await getMockUsdtContract(signer).approve(CONTRACT_ADDRESSES.demoSwap, ethers.MaxUint256, { gasLimit: 100_000 });
       await appTx.wait();
       setApproveTx({ status: "success", hash: appTx.hash, message: "Approved!" });
       await loadInfo();
@@ -158,13 +158,13 @@ function SwapPanel() {
       let swapTx;
 
       if (tokenIn === "WIRE" && tokenOut === "FAN")
-        swapTx = await swap.swapWireForFan({ value: ethers.parseEther(amountIn) });
+        swapTx = await swap.swapWireForFan({ value: ethers.parseEther(amountIn), gasLimit: 120_000 });
       else if (tokenIn === "FAN"  && tokenOut === "WIRE")
-        swapTx = await swap.swapFanForWire(parseToken(amountIn));
+        swapTx = await swap.swapFanForWire(parseToken(amountIn), { gasLimit: 120_000 });
       else if (tokenIn === "USDT" && tokenOut === "FAN")
-        swapTx = await swap.swapUsdtForFan(parseToken(amountIn, 6));
+        swapTx = await swap.swapUsdtForFan(parseToken(amountIn, 6), { gasLimit: 120_000 });
       else if (tokenIn === "FAN"  && tokenOut === "USDT")
-        swapTx = await swap.swapFanForUsdt(parseToken(amountIn));
+        swapTx = await swap.swapFanForUsdt(parseToken(amountIn), { gasLimit: 120_000 });
       else throw new Error("Unsupported pair");
 
       await swapTx.wait();
