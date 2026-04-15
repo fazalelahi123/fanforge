@@ -177,33 +177,69 @@ export function parseToken(amount: string, decimals = 18): bigint {
 
 // ─── Tx error parser ─────────────────────────────────────────────────────────
 
+/** Recursively collect all string data/message/reason fields from a nested error */
+function collectErrFields(obj: unknown, depth = 0): { msgs: string[]; datas: string[] } {
+  if (!obj || typeof obj !== "object" || depth > 5) return { msgs: [], datas: [] };
+  const e = obj as Record<string, unknown>;
+  const msgs:  string[] = [];
+  const datas: string[] = [];
+
+  for (const key of ["message", "shortMessage", "reason"]) {
+    if (typeof e[key] === "string" && (e[key] as string).length > 0) msgs.push(e[key] as string);
+  }
+  for (const key of ["data"]) {
+    if (typeof e[key] === "string" && (e[key] as string).length > 0) datas.push(e[key] as string);
+  }
+
+  // Recurse into nested error objects
+  for (const key of ["error", "cause", "info", "innerError"]) {
+    if (e[key] && typeof e[key] === "object") {
+      const child = collectErrFields(e[key], depth + 1);
+      msgs.push(...child.msgs);
+      datas.push(...child.datas);
+    }
+  }
+
+  return { msgs, datas };
+}
+
 export function parseTxError(err: unknown): string {
   if (!err) return "Unknown error";
-  const e = err as { code?: string | number; reason?: string; message?: string; shortMessage?: string; data?: string };
+  const e = err as { code?: string | number };
 
   if (e.code === "ACTION_REJECTED" || e.code === 4001) return "Transaction rejected by user.";
-  if (e.reason) return e.reason;
 
-  // Decode common OpenZeppelin v5 custom errors by 4-byte selector
-  const data = e.data ?? (e as { error?: { data?: string } }).error?.data ?? "";
-  if (typeof data === "string") {
+  const { msgs, datas } = collectErrFields(err);
+
+  // Decode OZ v5 custom errors by 4-byte selector
+  for (const data of datas) {
     if (data.startsWith("0xe450d38c")) return "Insufficient token balance.";
     if (data.startsWith("0xfb8f41b2")) return "Insufficient token allowance — approve first.";
     if (data.startsWith("0x5274afe7")) return "Token transfer failed (SafeERC20).";
   }
 
-  const msg = e.shortMessage ?? e.message ?? "";
-  if (/insufficient.*balance/i.test(msg))  return "Insufficient token balance.";
-  if (/insufficient.*allowance/i.test(msg)) return "Insufficient allowance — approve first.";
-  if (/unknown custom error/i.test(msg))    return "Transaction failed — check you have enough tokens and approved the contract.";
+  const allMsgs = msgs.join(" ");
 
-  if (e.shortMessage) return e.shortMessage;
-  if (e.message) {
-    const match = e.message.match(/revert with reason "(.+?)"/);
-    if (match) return match[1];
-    const match2 = e.message.match(/execution reverted: (.+?)(?:"|$)/);
-    if (match2) return match2[1];
-    return e.message.slice(0, 120);
+  // Known patterns
+  if (/action_rejected|user rejected/i.test(allMsgs))        return "Transaction rejected by user.";
+  if (/could not coalesce/i.test(allMsgs))                   return "Transaction failed — check you have enough tokens and the contract is funded.";
+  if (/wait 24 hours/i.test(allMsgs))                        return "Please wait 24 hours between claims.";
+  if (/insufficient.*balance/i.test(allMsgs))                return "Insufficient token balance.";
+  if (/insufficient.*allowance/i.test(allMsgs))              return "Insufficient allowance — approve first.";
+  if (/insufficient.*funds/i.test(allMsgs))                  return "Insufficient funds for this transaction.";
+  if (/insufficient.*liquidity|insufficient.*reserve/i.test(allMsgs)) return "Swap failed — insufficient liquidity in the pool.";
+  if (/amount too small/i.test(allMsgs))                     return "Amount too small — try a larger value.";
+  if (/unknown custom error/i.test(allMsgs))                 return "Transaction failed — check your token balance and approvals.";
+
+  // Extract revert reason strings
+  for (const msg of msgs) {
+    const m1 = msg.match(/revert(?:ed)? with reason "(.+?)"/);
+    if (m1) return m1[1];
+    const m2 = msg.match(/execution reverted: (.+?)(?:"|$)/);
+    if (m2) return m2[1];
+    // ethers v6 shortMessage is usually the cleanest
+    if (msg.length < 150 && !/^Error:/.test(msg) && !/coalesce/i.test(msg)) return msg;
   }
+
   return "Transaction failed.";
 }
