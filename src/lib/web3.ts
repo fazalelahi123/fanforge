@@ -8,80 +8,97 @@ import {
 } from "@/lib/abis";
 import { CONTRACT_ADDRESSES } from "@/config/contracts";
 
+// ─── EIP-1193 provider type ───────────────────────────────────────────────────
+
+export interface EIP1193Provider {
+  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
+  on: (event: string, handler: (...args: unknown[]) => void) => void;
+  removeListener: (event: string, handler: (...args: unknown[]) => void) => void;
+  isMetaMask?: boolean;
+  isOKXWallet?: boolean;
+}
+
 declare global {
   interface Window {
-    ethereum?: {
-      request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
-      on: (event: string, handler: (...args: unknown[]) => void) => void;
-      removeListener: (event: string, handler: (...args: unknown[]) => void) => void;
-      isMetaMask?: boolean;
-      providers?: Array<{
-        request: (args: { method: string; params?: unknown[] }) => Promise<unknown>;
-        on: (event: string, handler: (...args: unknown[]) => void) => void;
-        removeListener: (event: string, handler: (...args: unknown[]) => void) => void;
-        isMetaMask?: boolean;
-      }>;
-    };
+    ethereum?: EIP1193Provider & { providers?: EIP1193Provider[] };
+    okxwallet?: EIP1193Provider;
   }
+}
+
+// ─── Wallet detection ────────────────────────────────────────────────────────
+
+export type WalletType = "metamask" | "okx";
+
+export function isMetaMaskInstalled(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.ethereum?.providers?.some((p) => p.isMetaMask && !p.isOKXWallet)) return true;
+  return !!(window.ethereum?.isMetaMask && !window.ethereum?.isOKXWallet);
+}
+
+export function isOKXInstalled(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.okxwallet) return true;
+  if (window.ethereum?.providers?.some((p) => p.isOKXWallet)) return true;
+  return !!(window.ethereum?.isOKXWallet);
+}
+
+export function getProvider(wallet: WalletType): EIP1193Provider {
+  if (typeof window === "undefined") throw new Error("Not in browser");
+
+  if (wallet === "metamask") {
+    // Prefer providers array (multiple wallets installed)
+    const mm = window.ethereum?.providers?.find((p) => p.isMetaMask && !p.isOKXWallet);
+    if (mm) return mm;
+    if (window.ethereum?.isMetaMask && !window.ethereum?.isOKXWallet) return window.ethereum;
+    throw new Error("MetaMask not installed. Please install MetaMask.");
+  }
+
+  // OKX: prefer its own namespace first
+  if (window.okxwallet) return window.okxwallet;
+  const okx = window.ethereum?.providers?.find((p) => p.isOKXWallet);
+  if (okx) return okx;
+  if (window.ethereum?.isOKXWallet) return window.ethereum;
+  throw new Error("OKX Wallet not installed. Please install OKX Wallet.");
 }
 
 // ─── Provider helpers ────────────────────────────────────────────────────────
 
 export function getReadProvider(): JsonRpcProvider {
-  return new JsonRpcProvider(RPC_URL, {
-    chainId: CHAIN_ID,
-    name: WIREFLUID.name,
-  });
+  return new JsonRpcProvider(RPC_URL, { chainId: CHAIN_ID, name: WIREFLUID.name });
 }
 
-/** Returns the MetaMask provider specifically, even when multiple wallets are installed. */
-export function getMetaMaskProvider() {
-  if (typeof window === "undefined" || !window.ethereum) {
-    throw new Error("MetaMask not detected. Please install MetaMask.");
-  }
-  // Multiple wallets installed (e.g. MetaMask + OKX) — find MetaMask specifically
-  if (window.ethereum.providers) {
-    const mm = window.ethereum.providers.find((p) => p.isMetaMask);
-    if (mm) return mm;
-  }
-  if (!window.ethereum.isMetaMask) {
-    throw new Error("MetaMask not detected. Please install MetaMask.");
-  }
-  return window.ethereum;
-}
-
-export async function getWriteProvider(): Promise<BrowserProvider> {
-  return new BrowserProvider(getMetaMaskProvider());
+export async function getWriteProvider(wallet?: WalletType): Promise<BrowserProvider> {
+  if (wallet) return new BrowserProvider(getProvider(wallet));
+  // Auto-detect: try MetaMask then OKX
+  if (isMetaMaskInstalled()) return new BrowserProvider(getProvider("metamask"));
+  if (isOKXInstalled())      return new BrowserProvider(getProvider("okx"));
+  throw new Error("No wallet detected. Please install MetaMask or OKX Wallet.");
 }
 
 // ─── Network helpers ─────────────────────────────────────────────────────────
 
-export async function switchToWireFluid(): Promise<void> {
-  const provider = getMetaMaskProvider();
-
+export async function switchToWireFluid(wallet: WalletType): Promise<void> {
+  const provider = getProvider(wallet);
   try {
     await provider.request({
       method: "wallet_switchEthereumChain",
       params: [{ chainId: WIREFLUID.chainIdHex }],
     });
   } catch (err: unknown) {
-    // Chain not added — add it
     if ((err as { code?: number }).code === 4902) {
       await provider.request({
         method: "wallet_addEthereumChain",
-        params: [
-          {
-            chainId:           WIREFLUID.chainIdHex,
-            chainName:         WIREFLUID.name,
-            nativeCurrency: {
-              name:     WIREFLUID.currencyName,
-              symbol:   WIREFLUID.currencySymbol,
-              decimals: WIREFLUID.currencyDecimals,
-            },
-            rpcUrls:            [WIREFLUID.rpcUrl],
-            blockExplorerUrls:  [WIREFLUID.explorerUrl],
+        params: [{
+          chainId:          WIREFLUID.chainIdHex,
+          chainName:        WIREFLUID.name,
+          nativeCurrency: {
+            name:     WIREFLUID.currencyName,
+            symbol:   WIREFLUID.currencySymbol,
+            decimals: WIREFLUID.currencyDecimals,
           },
-        ],
+          rpcUrls:           [WIREFLUID.rpcUrl],
+          blockExplorerUrls: [WIREFLUID.explorerUrl],
+        }],
       });
     } else {
       throw err;
@@ -89,16 +106,9 @@ export async function switchToWireFluid(): Promise<void> {
   }
 }
 
-export async function requestAccounts(): Promise<string[]> {
-  const provider = getMetaMaskProvider();
-  const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
-  return accounts;
-}
-
-export async function getChainId(): Promise<number> {
+export async function getChainId(wallet: WalletType): Promise<number> {
   try {
-    const provider = getMetaMaskProvider();
-    const chainIdHex = (await provider.request({ method: "eth_chainId" })) as string;
+    const chainIdHex = (await getProvider(wallet).request({ method: "eth_chainId" })) as string;
     return parseInt(chainIdHex, 16);
   } catch {
     return 0;
@@ -112,23 +122,19 @@ export function isCorrectNetwork(chainId: number): boolean {
 // ─── Contract factory ────────────────────────────────────────────────────────
 
 export function getFanTokenContract(address: string, signer?: ethers.Signer) {
-  const provider = signer ?? getReadProvider();
-  return new Contract(address, FAN_TOKEN_ABI, provider);
+  return new Contract(address, FAN_TOKEN_ABI, signer ?? getReadProvider());
 }
 
 export function getFanStakingContract(signer?: ethers.Signer) {
-  const provider = signer ?? getReadProvider();
-  return new Contract(CONTRACT_ADDRESSES.fanStaking, FAN_STAKING_ABI, provider);
+  return new Contract(CONTRACT_ADDRESSES.fanStaking, FAN_STAKING_ABI, signer ?? getReadProvider());
 }
 
 export function getPredictionMarketContract(signer?: ethers.Signer) {
-  const provider = signer ?? getReadProvider();
-  return new Contract(CONTRACT_ADDRESSES.predictionMarket, PREDICTION_MARKET_ABI, provider);
+  return new Contract(CONTRACT_ADDRESSES.predictionMarket, PREDICTION_MARKET_ABI, signer ?? getReadProvider());
 }
 
 export function getPerformanceRewardsContract(signer?: ethers.Signer) {
-  const provider = signer ?? getReadProvider();
-  return new Contract(CONTRACT_ADDRESSES.performanceRewards, PERFORMANCE_REWARDS_ABI, provider);
+  return new Contract(CONTRACT_ADDRESSES.performanceRewards, PERFORMANCE_REWARDS_ABI, signer ?? getReadProvider());
 }
 
 // ─── Formatting helpers ──────────────────────────────────────────────────────
@@ -142,7 +148,7 @@ export function parseToken(amount: string, decimals = 18): bigint {
   return ethers.parseUnits(amount, decimals);
 }
 
-// ─── Tx error parser ────────────────────────────────────────────────────────
+// ─── Tx error parser ─────────────────────────────────────────────────────────
 
 export function parseTxError(err: unknown): string {
   if (!err) return "Unknown error";
@@ -151,7 +157,6 @@ export function parseTxError(err: unknown): string {
   if (e.reason) return e.reason;
   if (e.shortMessage) return e.shortMessage;
   if (e.message) {
-    // Try to extract revert reason
     const match = e.message.match(/revert with reason "(.+?)"/);
     if (match) return match[1];
     const match2 = e.message.match(/execution reverted: (.+?)(?:"|$)/);

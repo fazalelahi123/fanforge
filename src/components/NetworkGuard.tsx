@@ -8,7 +8,7 @@ interface Props {
 }
 
 export default function NetworkGuard({ children }: Props) {
-  const { isConnected, isCorrectChain, isConnecting, connect, switchNetwork } = useWallet();
+  const { isConnected, isCorrectChain, isConnecting, openModal, switchNetwork } = useWallet();
 
   if (!isConnected) {
     return (
@@ -16,10 +16,10 @@ export default function NetworkGuard({ children }: Props) {
         <div className="text-4xl">🔒</div>
         <h2 className="text-xl font-bold text-white">Connect Your Wallet</h2>
         <p className="text-slate-400 text-sm">
-          Connect MetaMask to WireFluid Network to use FanForge.
+          Connect MetaMask or OKX Wallet to WireFluid Network to use FanForge.
         </p>
-        <button onClick={connect} disabled={isConnecting} className="btn-primary mx-auto">
-          {isConnecting ? <><span className="spinner" /> Connecting…</> : "Connect MetaMask"}
+        <button onClick={openModal} disabled={isConnecting} className="btn-primary mx-auto">
+          {isConnecting ? <><span className="spinner" /> Connecting…</> : "Connect Wallet"}
         </button>
       </div>
     );
