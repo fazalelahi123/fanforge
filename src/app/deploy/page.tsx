@@ -7,14 +7,7 @@ import TxStatus, { TxState, IDLE } from "@/components/TxStatus";
 import { ExplorerAddressLink, ExplorerTxLink } from "@/components/ExplorerLink";
 import { useWallet } from "@/lib/WalletContext";
 import { getWriteProvider, parseTxError } from "@/lib/web3";
-import { FAN_TOKEN_ABI } from "@/lib/abis";
-
-// Bytecode is embedded after `npx hardhat compile` — copied from artifacts/contracts/FanToken.sol/FanToken.json
-// For a working deploy we load it from the artifacts at runtime via a fetch, or paste it here.
-// INSTRUCTION: After running `npx hardhat compile`, paste the bytecode string from:
-//   fanforge/artifacts/contracts/FanToken.sol/FanToken.json  →  "bytecode" field
-// into the constant below.
-const FAN_TOKEN_BYTECODE = process.env.NEXT_PUBLIC_FAN_TOKEN_BYTECODE || "";
+import { FAN_TOKEN_ABI, FAN_TOKEN_BYTECODE } from "@/lib/abis";
 
 interface DeployedToken {
   address: string;
