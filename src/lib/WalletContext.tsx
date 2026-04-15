@@ -106,8 +106,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     window.ethereum.on("accountsChanged", handleAccountsChanged);
     window.ethereum.on("chainChanged",    handleChainChanged);
 
-    // Auto-connect if already connected
+    // Auto-connect if already connected (silent — no MetaMask popup)
     getChainId().then(setChainId).catch(() => {});
+    (window.ethereum.request({ method: "eth_accounts" }) as Promise<string[]>)
+      .then((accs) => { if (accs.length > 0) setAddress(accs[0]); })
+      .catch(() => {});
 
     return () => {
       window.ethereum?.removeListener("accountsChanged", handleAccountsChanged);
