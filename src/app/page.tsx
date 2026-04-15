@@ -7,6 +7,7 @@ import { CONTRACT_ADDRESSES, isDeployed, getMissingContracts } from "@/config/co
 import { ExplorerAddressLink } from "@/components/ExplorerLink";
 import { getFanTokenContract, getFanStakingContract, formatToken } from "@/lib/web3";
 import { NETWORK_NAME, EXPLORER_URL } from "@/config/network";
+import LiveTransactions from "@/components/LiveTransactions";
 
 interface Stats {
   tokenName: string;
@@ -202,6 +203,9 @@ export default function DashboardPage() {
           ))}
         </div>
       </div>
+
+      {/* Live Transactions */}
+      <LiveTransactions />
 
       {/* Explorer link */}
       <div className="text-sm text-slate-500">

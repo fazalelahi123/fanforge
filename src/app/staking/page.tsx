@@ -218,7 +218,8 @@ function StakingPanel() {
               <input
                 className="input"
                 type="number"
-                placeholder="0.0"
+                placeholder="Enter any amount"
+                min="0"
                 value={stakeAmt}
                 onChange={(e) => setStakeAmt(e.target.value)}
               />
@@ -231,6 +232,19 @@ function StakingPanel() {
                 </button>
               )}
             </div>
+            {info && (
+              <div className="flex gap-2 flex-wrap">
+                {["100", "500", "1000", "10000", "100000"].map((preset) => (
+                  <button
+                    key={preset}
+                    className="text-xs px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded border border-slate-700 transition-colors"
+                    onClick={() => setStakeAmt(preset)}
+                  >
+                    {Number(preset).toLocaleString()}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {needsApproval(stakeAmt) ? (
@@ -263,7 +277,8 @@ function StakingPanel() {
               <input
                 className="input"
                 type="number"
-                placeholder="0.0"
+                placeholder="Enter any amount"
+                min="0"
                 value={unstakeAmt}
                 onChange={(e) => setUnstakeAmt(e.target.value)}
               />
@@ -276,6 +291,22 @@ function StakingPanel() {
                 </button>
               )}
             </div>
+            {info && (
+              <div className="flex gap-2 flex-wrap">
+                {["25%", "50%", "75%"].map((pct) => {
+                  const val = Math.floor(Number(formatToken(info.stakedBalance, 18, 0).replace(/,/g, "")) * parseInt(pct) / 100);
+                  return val > 0 ? (
+                    <button
+                      key={pct}
+                      className="text-xs px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white rounded border border-slate-700 transition-colors"
+                      onClick={() => setUnstakeAmt(String(val))}
+                    >
+                      {pct}
+                    </button>
+                  ) : null;
+                })}
+              </div>
+            )}
           </div>
           <button
             onClick={handleUnstake}

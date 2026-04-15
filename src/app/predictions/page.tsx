@@ -273,6 +273,11 @@ function PredictionCenter() {
                 {market.status === 0 && !deadlinePassed && !userPred && (
                   <>
                     {selectedId === market.id ? (
+                      <div className="w-full space-y-3">
+                        <p className="text-xs text-slate-500">
+                          Stake: <span className="text-white font-semibold">{formatToken(market.stakeAmount)} tokens</span>
+                          <span className="ml-1 text-slate-600">(fixed by market rules — same for all participants)</span>
+                        </p>
                       <div className="flex items-center gap-2 w-full flex-wrap">
                         <select
                           className="select flex-1"
@@ -302,6 +307,7 @@ function PredictionCenter() {
                           </button>
                         )}
                         <button onClick={() => setSelectedId(null)} className="btn-secondary">Cancel</button>
+                      </div>
                       </div>
                     ) : (
                       <button onClick={() => setSelectedId(market.id)} className="btn-primary text-sm">

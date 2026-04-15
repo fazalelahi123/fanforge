@@ -60,6 +60,8 @@ body {
 .badge-blue   { @apply badge bg-blue-900 text-blue-300; }
 .badge-red    { @apply badge bg-red-900 text-red-300; }
 .badge-gray   { @apply badge bg-slate-800 text-slate-400; }
+.badge-purple { @apply badge bg-purple-900 text-purple-300; }
+.badge-orange { @apply badge bg-orange-900 text-orange-300; }
 
 /* Table */
 .table-row-hover { @apply hover:bg-slate-800/50 transition-colors; }
