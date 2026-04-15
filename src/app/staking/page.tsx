@@ -235,7 +235,7 @@ function StakingPanel() {
 
           {needsApproval(stakeAmt) ? (
             <>
-              <button onClick={handleApprove} className="btn-secondary w-full">
+              <button onClick={handleApprove} disabled={!deployed} className="btn-secondary w-full">
                 {approveTx.status === "pending" ? <><span className="spinner" /> Approving…</> : "Approve Tokens First"}
               </button>
               <TxStatus tx={approveTx} />
@@ -244,7 +244,7 @@ function StakingPanel() {
             <>
               <button
                 onClick={handleStake}
-                disabled={!stakeAmt || stakeTx.status === "pending"}
+                disabled={!deployed || !stakeAmt || stakeTx.status === "pending"}
                 className="btn-primary w-full"
               >
                 {stakeTx.status === "pending" ? <><span className="spinner" /> Staking…</> : "Stake"}
@@ -279,7 +279,7 @@ function StakingPanel() {
           </div>
           <button
             onClick={handleUnstake}
-            disabled={!unstakeAmt || unstakeTx.status === "pending"}
+            disabled={!deployed || !unstakeAmt || unstakeTx.status === "pending"}
             className="btn-secondary w-full"
           >
             {unstakeTx.status === "pending" ? <><span className="spinner" /> Unstaking…</> : "Unstake"}
@@ -300,7 +300,7 @@ function StakingPanel() {
         </div>
         <button
           onClick={handleClaim}
-          disabled={!info || info.earned === 0n || claimTx.status === "pending"}
+          disabled={!deployed || !info || info.earned === 0n || claimTx.status === "pending"}
           className="btn-primary"
         >
           {claimTx.status === "pending" ? <><span className="spinner" /> Claiming…</> : "Claim All Rewards"}

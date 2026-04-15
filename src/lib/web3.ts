@@ -121,20 +121,27 @@ export function isCorrectNetwork(chainId: number): boolean {
 
 // ─── Contract factory ────────────────────────────────────────────────────────
 
+function requireAddress(addr: string, name: string): string {
+  if (!addr || addr === "0x0000000000000000000000000000000000000000") {
+    throw new Error(`${name} contract not deployed. Set the address in environment variables.`);
+  }
+  return addr;
+}
+
 export function getFanTokenContract(address: string, signer?: ethers.Signer) {
-  return new Contract(address, FAN_TOKEN_ABI, signer ?? getReadProvider());
+  return new Contract(requireAddress(address, "FanToken"), FAN_TOKEN_ABI, signer ?? getReadProvider());
 }
 
 export function getFanStakingContract(signer?: ethers.Signer) {
-  return new Contract(CONTRACT_ADDRESSES.fanStaking, FAN_STAKING_ABI, signer ?? getReadProvider());
+  return new Contract(requireAddress(CONTRACT_ADDRESSES.fanStaking, "FanStaking"), FAN_STAKING_ABI, signer ?? getReadProvider());
 }
 
 export function getPredictionMarketContract(signer?: ethers.Signer) {
-  return new Contract(CONTRACT_ADDRESSES.predictionMarket, PREDICTION_MARKET_ABI, signer ?? getReadProvider());
+  return new Contract(requireAddress(CONTRACT_ADDRESSES.predictionMarket, "PredictionMarket"), PREDICTION_MARKET_ABI, signer ?? getReadProvider());
 }
 
 export function getPerformanceRewardsContract(signer?: ethers.Signer) {
-  return new Contract(CONTRACT_ADDRESSES.performanceRewards, PERFORMANCE_REWARDS_ABI, signer ?? getReadProvider());
+  return new Contract(requireAddress(CONTRACT_ADDRESSES.performanceRewards, "PerformanceRewards"), PERFORMANCE_REWARDS_ABI, signer ?? getReadProvider());
 }
 
 // ─── Formatting helpers ──────────────────────────────────────────────────────
