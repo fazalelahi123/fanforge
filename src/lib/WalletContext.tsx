@@ -11,6 +11,7 @@ import React, {
 import {
   requestAccounts,
   getChainId,
+  getMetaMaskProvider,
   switchToWireFluid,
   isCorrectNetwork,
   parseTxError,
@@ -23,6 +24,7 @@ interface WalletState {
   isConnected:      boolean;
   isCorrectChain:   boolean;
   isConnecting:     boolean;
+  connectStep:      "idle" | "connecting" | "signing";
   error:            string | null;
   connect:          () => Promise<void>;
   switchNetwork:    () => Promise<void>;
@@ -35,6 +37,7 @@ const WalletContext = createContext<WalletState>({
   isConnected:    false,
   isCorrectChain: false,
   isConnecting:   false,
+  connectStep:    "idle",
   error:          null,
   connect:        async () => {},
   switchNetwork:  async () => {},
@@ -45,6 +48,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const [address,       setAddress]       = useState<string | null>(null);
   const [chainId,       setChainId]       = useState<number>(0);
   const [isConnecting,  setIsConnecting]  = useState(false);
+  const [connectStep,   setConnectStep]   = useState<"idle" | "connecting" | "signing">("idle");
   const [error,         setError]         = useState<string | null>(null);
 
   const isConnected    = !!address;
@@ -58,18 +62,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const connect = useCallback(async () => {
     setError(null);
     setIsConnecting(true);
+    setConnectStep("connecting");
     try {
-      // Step 1 — request account access (MetaMask popup 1)
+      // Step 1 — request account access via MetaMask (popup 1)
       const accounts = await requestAccounts();
       if (accounts.length === 0) throw new Error("No accounts returned");
 
-      // Step 2 — request ownership signature (MetaMask popup 2)
+      // Step 2 — request ownership signature via MetaMask (popup 2)
+      setConnectStep("signing");
       const message =
         `Welcome to FanForge!\n\n` +
         `Sign this message to verify you own this wallet.\n\n` +
         `Address: ${accounts[0]}\n` +
         `Timestamp: ${Date.now()}`;
-      await (window.ethereum as NonNullable<typeof window.ethereum>).request({
+      const mm = getMetaMaskProvider();
+      await mm.request({
         method: "personal_sign",
         params: [message, accounts[0]],
       });
@@ -80,6 +87,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       setError(parseTxError(err));
     } finally {
       setIsConnecting(false);
+      setConnectStep("idle");
     }
   }, [refreshChainId]);
 
@@ -120,10 +128,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     window.ethereum.on("chainChanged",    handleChainChanged);
 
     // Auto-connect if already connected (silent — no MetaMask popup)
-    getChainId().then(setChainId).catch(() => {});
-    (window.ethereum.request({ method: "eth_accounts" }) as Promise<string[]>)
-      .then((accs) => { if (accs.length > 0) setAddress(accs[0]); })
-      .catch(() => {});
+    try {
+      const mm = getMetaMaskProvider();
+      getChainId().then(setChainId).catch(() => {});
+      (mm.request({ method: "eth_accounts" }) as Promise<string[]>)
+        .then((accs) => { if (accs.length > 0) setAddress(accs[0]); })
+        .catch(() => {});
+    } catch { /* MetaMask not available */ }
 
     return () => {
       window.ethereum?.removeListener("accountsChanged", handleAccountsChanged);
@@ -139,6 +150,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         isConnected,
         isCorrectChain,
         isConnecting,
+        connectStep,
         error,
         connect,
         switchNetwork,

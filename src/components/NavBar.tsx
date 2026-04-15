@@ -17,7 +17,7 @@ const NAV_LINKS = [
 
 export default function NavBar() {
   const pathname = usePathname();
-  const { address, isConnected, isCorrectChain, isConnecting, connect, switchNetwork, disconnect } = useWallet();
+  const { address, isConnected, isCorrectChain, isConnecting, connectStep, connect, switchNetwork, disconnect } = useWallet();
   const [showMenu, setShowMenu] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -105,8 +105,10 @@ export default function NavBar() {
               )}
             </div>
           ) : (
-            <button onClick={connect} disabled={isConnecting} className="btn-primary text-xs px-4 py-1.5">
-              {isConnecting ? <span className="spinner" /> : "Connect Wallet"}
+            <button onClick={connect} disabled={isConnecting} className="btn-primary text-xs px-4 py-1.5 min-w-[140px]">
+              {connectStep === "connecting" && <><span className="spinner mr-1" />Connecting...</>}
+              {connectStep === "signing"    && <><span className="spinner mr-1" />Sign in MetaMask</>}
+              {connectStep === "idle"       && "Connect Wallet"}
             </button>
           )}
         </div>

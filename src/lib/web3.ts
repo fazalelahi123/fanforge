@@ -34,27 +34,40 @@ export function getReadProvider(): JsonRpcProvider {
   });
 }
 
-export async function getWriteProvider(): Promise<BrowserProvider> {
+/** Returns the MetaMask provider specifically, even when multiple wallets are installed. */
+export function getMetaMaskProvider() {
   if (typeof window === "undefined" || !window.ethereum) {
     throw new Error("MetaMask not detected. Please install MetaMask.");
   }
-  return new BrowserProvider(window.ethereum);
+  // Multiple wallets installed (e.g. MetaMask + OKX) — find MetaMask specifically
+  if (window.ethereum.providers) {
+    const mm = window.ethereum.providers.find((p) => p.isMetaMask);
+    if (mm) return mm;
+  }
+  if (!window.ethereum.isMetaMask) {
+    throw new Error("MetaMask not detected. Please install MetaMask.");
+  }
+  return window.ethereum;
+}
+
+export async function getWriteProvider(): Promise<BrowserProvider> {
+  return new BrowserProvider(getMetaMaskProvider());
 }
 
 // ─── Network helpers ─────────────────────────────────────────────────────────
 
 export async function switchToWireFluid(): Promise<void> {
-  if (!window.ethereum) throw new Error("MetaMask not found");
+  const provider = getMetaMaskProvider();
 
   try {
-    await window.ethereum.request({
+    await provider.request({
       method: "wallet_switchEthereumChain",
       params: [{ chainId: WIREFLUID.chainIdHex }],
     });
   } catch (err: unknown) {
     // Chain not added — add it
     if ((err as { code?: number }).code === 4902) {
-      await window.ethereum.request({
+      await provider.request({
         method: "wallet_addEthereumChain",
         params: [
           {
@@ -77,15 +90,19 @@ export async function switchToWireFluid(): Promise<void> {
 }
 
 export async function requestAccounts(): Promise<string[]> {
-  if (!window.ethereum) throw new Error("MetaMask not found");
-  const accounts = (await window.ethereum.request({ method: "eth_requestAccounts" })) as string[];
+  const provider = getMetaMaskProvider();
+  const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
   return accounts;
 }
 
 export async function getChainId(): Promise<number> {
-  if (!window.ethereum) return 0;
-  const chainIdHex = (await window.ethereum.request({ method: "eth_chainId" })) as string;
-  return parseInt(chainIdHex, 16);
+  try {
+    const provider = getMetaMaskProvider();
+    const chainIdHex = (await provider.request({ method: "eth_chainId" })) as string;
+    return parseInt(chainIdHex, 16);
+  } catch {
+    return 0;
+  }
 }
 
 export function isCorrectNetwork(chainId: number): boolean {
