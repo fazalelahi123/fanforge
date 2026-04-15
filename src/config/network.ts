@@ -1,6 +1,6 @@
 export const WIREFLUID = {
   chainId:         92533,
-  chainIdHex:      "0x169A5",
+  chainIdHex:      "0x16975",
   name:            "WireFluid",
   rpcUrl:          "https://evm.wirefluid.com",
   explorerUrl:     "https://wirefluidscan.com",

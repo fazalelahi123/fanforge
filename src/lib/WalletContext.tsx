@@ -8,6 +8,7 @@ import React, {
   useCallback,
   ReactNode,
 } from "react";
+import { ethers } from "ethers";
 import {
   getProvider,
   getChainId,
@@ -90,7 +91,8 @@ export function WalletProvider({ children }: { children: ReactNode }) {
         `Sign to verify you own this wallet.\n\n` +
         `Address: ${accounts[0]}\n` +
         `Timestamp: ${Date.now()}`;
-      await provider.request({ method: "personal_sign", params: [message, accounts[0]] });
+      const msgHex = ethers.hexlify(ethers.toUtf8Bytes(message));
+      await provider.request({ method: "personal_sign", params: [msgHex, accounts[0]] });
 
       // Commit state
       setAddress(accounts[0]);

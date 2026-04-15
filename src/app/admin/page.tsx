@@ -151,8 +151,9 @@ function CreateMarketSection() {
       const pm         = getPredictionMarketContract(signer);
       const token      = getFanTokenContract(CONTRACT_ADDRESSES.fanToken, signer);
       const deadlineTs = Math.floor(new Date(deadline).getTime() / 1000);
+      if (!deadlineTs || deadlineTs <= 0) throw new Error("Invalid deadline date.");
 
-      const createTx = await pm.createMarket(desc, deadlineTs, Number(predType), parseToken(stakeAmt));
+      const createTx = await pm.createMarket(desc, BigInt(deadlineTs), Number(predType), parseToken(stakeAmt));
       const receipt  = await createTx.wait();
 
       // Get market count to determine new market ID
@@ -223,7 +224,7 @@ function SettleMarketSection() {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
       const pm       = getPredictionMarketContract(signer);
-      const settleTx = await pm.settleMarket(Number(marketId), Number(winningPlayer), Number(correctCount));
+      const settleTx = await pm.settleMarket(BigInt(marketId), BigInt(winningPlayer), BigInt(correctCount));
       await settleTx.wait();
       setTx({ status: "success", hash: settleTx.hash, message: `Market #${marketId} settled!` });
     } catch (err) {

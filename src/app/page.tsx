@@ -33,11 +33,13 @@ export default function DashboardPage() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
   const deployed = isDeployed();
   const missing  = getMissingContracts();
 
   useEffect(() => {
     if (!deployed) return;
+    setLoadError(null);
     setLoading(true);
 
     async function load() {
@@ -79,8 +81,11 @@ export default function DashboardPage() {
           marketCount:    "—",
           milestoneCount: "—",
         });
-      } catch {
-        // silently ignore read errors on dashboard
+      } catch (err: unknown) {
+        const msg = (err as { shortMessage?: string; message?: string })?.shortMessage
+          ?? (err as { message?: string })?.message
+          ?? "Failed to load contract data.";
+        setLoadError(msg.slice(0, 150));
       } finally {
         setLoading(false);
       }
@@ -151,6 +156,13 @@ export default function DashboardPage() {
           loading={loading}
         />
       </div>
+
+      {/* Balance load error */}
+      {loadError && (
+        <div className="card border-red-800 bg-red-950/30 text-red-400 text-sm">
+          Could not load contract data: {loadError}
+        </div>
+      )}
 
       {/* Token Stats */}
       {deployed && (

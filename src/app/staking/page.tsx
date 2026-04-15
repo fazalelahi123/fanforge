@@ -113,7 +113,7 @@ function StakingPanel() {
   };
 
   const handleStake = async () => {
-    if (!stakeAmt) return;
+    if (!stakeAmt || Number(stakeAmt) <= 0) return;
     setStakeTx({ status: "pending" });
     try {
       const provider = await getWriteProvider();
@@ -130,7 +130,7 @@ function StakingPanel() {
   };
 
   const handleUnstake = async () => {
-    if (!unstakeAmt) return;
+    if (!unstakeAmt || Number(unstakeAmt) <= 0) return;
     setUnstakeTx({ status: "pending" });
     try {
       const provider = await getWriteProvider();
