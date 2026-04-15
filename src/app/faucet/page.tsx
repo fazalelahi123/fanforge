@@ -14,10 +14,6 @@ import {
   parseTxError,
 } from "@/lib/web3";
 import { CONTRACT_ADDRESSES, isDeployed, isPhase2Deployed } from "@/config/contracts";
-import { EXPLORER_URL } from "@/config/network";
-
-// ── Change this to the real WireFluid faucet URL once confirmed ───────────────
-const WIRE_FAUCET_URL = "https://faucet.wirefluid.com";
 
 function fmtCooldown(secs: bigint): string {
   if (secs === 0n) return "Ready to claim";
@@ -28,6 +24,8 @@ function fmtCooldown(secs: bigint): string {
   if (m > 0n) return `${m}m ${s}s remaining`;
   return `${s}s remaining`;
 }
+
+type WireStatus = "idle" | "pending" | "success" | "error" | "rate_limited";
 
 export default function FaucetPage() {
   return (
@@ -42,25 +40,34 @@ function FaucetPanel() {
   const p2   = isPhase2Deployed();
   const core = isDeployed();
 
-  const [wireBalance,  setWireBalance]  = useState<bigint>(0n);
-  const [fanBalance,   setFanBalance]   = useState<bigint>(0n);
-  const [usdtBalance,  setUsdtBalance]  = useState<bigint>(0n);
+  // WIRE faucet state
+  const [wireAddress,  setWireAddress]  = useState("");
+  const [wireStatus,   setWireStatus]   = useState<WireStatus>("idle");
+  const [wireMessage,  setWireMessage]  = useState("");
+
+  // On-chain faucet state
   const [fanCooldown,  setFanCooldown]  = useState<bigint>(0n);
   const [usdtCooldown, setUsdtCooldown] = useState<bigint>(0n);
   const [fanReserve,   setFanReserve]   = useState<bigint>(0n);
+  const [wireBalance,  setWireBalance]  = useState<bigint>(0n);
+  const [fanBalance,   setFanBalance]   = useState<bigint>(0n);
+  const [usdtBalance,  setUsdtBalance]  = useState<bigint>(0n);
   const [loading,      setLoading]      = useState(false);
-  const [copied,       setCopied]       = useState(false);
 
   const [fanTx,  setFanTx]  = useState<TxState>(IDLE);
   const [usdtTx, setUsdtTx] = useState<TxState>(IDLE);
+
+  // Pre-fill wire address input when wallet connects
+  useEffect(() => {
+    if (address && !wireAddress) setWireAddress(address);
+  }, [address]);
 
   const loadInfo = useCallback(async () => {
     if (!address) return;
     setLoading(true);
     try {
       const provider = getReadProvider();
-      const [wireBal] = await Promise.all([provider.getBalance(address)]);
-      setWireBalance(wireBal as bigint);
+      setWireBalance(await provider.getBalance(address) as bigint);
 
       if (p2) {
         const fanContract  = getFanTokenContract(CONTRACT_ADDRESSES.fanToken);
@@ -86,13 +93,44 @@ function FaucetPanel() {
 
   useEffect(() => { loadInfo(); }, [loadInfo]);
 
-  const copyAddress = () => {
-    if (!address) return;
-    navigator.clipboard.writeText(address);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  // ── WIRE: call our server proxy → official faucet ──────────────────────────
+  const handleWireRequest = async () => {
+    const addr = wireAddress.trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
+      setWireStatus("error");
+      setWireMessage("Please enter a valid wallet address (0x…).");
+      return;
+    }
+
+    setWireStatus("pending");
+    setWireMessage("");
+
+    try {
+      const res  = await fetch("/api/wire-faucet", {
+        method:  "POST",
+        headers: { "Content-Type": "application/json" },
+        body:    JSON.stringify({ address: addr }),
+      });
+      const data = await res.json() as Record<string, string>;
+
+      if (res.status === 429 || /rate.limit|already.claimed|too.many|wait/i.test(JSON.stringify(data))) {
+        setWireStatus("rate_limited");
+        setWireMessage(data.message ?? data.error ?? "You have already claimed recently. Please wait 24 hours.");
+      } else if (res.ok) {
+        setWireStatus("success");
+        setWireMessage(data.message ?? "WIRE tokens have been sent to your wallet!");
+        await loadInfo();
+      } else {
+        setWireStatus("error");
+        setWireMessage(data.message ?? data.error ?? "Request failed. Try again shortly.");
+      }
+    } catch {
+      setWireStatus("error");
+      setWireMessage("Could not reach the faucet. Check your connection and try again.");
+    }
   };
 
+  // ── FAN token faucet ───────────────────────────────────────────────────────
   const handleFanClaim = async () => {
     setFanTx({ status: "pending" });
     try {
@@ -108,6 +146,7 @@ function FaucetPanel() {
     }
   };
 
+  // ── dUSDT faucet ───────────────────────────────────────────────────────────
   const handleUsdtClaim = async () => {
     setUsdtTx({ status: "pending" });
     try {
@@ -129,135 +168,136 @@ function FaucetPanel() {
       <div>
         <h1 className="text-2xl font-black text-white">Token Faucet</h1>
         <p className="text-slate-400 mt-1 text-sm">
-          Get testnet tokens to use on FanForge. Claim WIRE from the official faucet, BABAR and dUSDT directly here.
+          Get testnet tokens. Enter your wallet address below and claim WIRE, BABAR, and dUSDT — all without leaving this page.
         </p>
       </div>
 
-      {/* Wallet address box — always visible, big and clear */}
-      <div className="card space-y-3">
-        <p className="text-xs text-slate-500 uppercase tracking-wider font-semibold">Your Wallet Address</p>
-        {address ? (
-          <div className="flex items-center gap-3">
-            <code className="flex-1 bg-slate-800 rounded-xl px-4 py-3 text-sm text-white font-mono break-all border border-slate-700">
-              {address}
-            </code>
-            <button
-              onClick={copyAddress}
-              className={`shrink-0 px-4 py-3 rounded-xl text-sm font-semibold transition-all border ${
-                copied
-                  ? "bg-green-900/40 border-green-700 text-green-400"
-                  : "bg-slate-800 border-slate-700 text-slate-400 hover:text-white hover:border-slate-500"
-              }`}
-            >
-              {copied ? "Copied!" : "Copy"}
-            </button>
-          </div>
-        ) : (
-          <div className="bg-slate-800 rounded-xl px-4 py-3 text-slate-500 text-sm">
-            Connect your wallet to see your address
-          </div>
-        )}
-        {/* Live balances */}
-        {address && (
-          <div className="grid grid-cols-3 gap-3 pt-1">
-            {[
-              { label: "WIRE",  val: `${formatToken(wireBalance)} WIRE`,  color: "text-blue-400"   },
-              { label: "BABAR", val: `${formatToken(fanBalance)} BABAR`,   color: "text-green-400"  },
-              { label: "dUSDT", val: `${formatToken(usdtBalance, 6)} dUSDT`, color: "text-yellow-400" },
-            ].map(({ label, val, color }) => (
-              <div key={label} className="bg-slate-800 rounded-xl px-3 py-2 text-center">
-                <p className="text-xs text-slate-500">{label}</p>
-                <p className={`font-bold text-sm mt-0.5 ${color}`}>
-                  {loading ? "…" : val}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Faucet cards */}
-      <div className="grid md:grid-cols-3 gap-6">
-
-        {/* ── WIRE — Official Faucet ── */}
-        <div className="card space-y-4 border-blue-800/50">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <h2 className="font-bold text-white">WIRE Faucet</h2>
-              <p className="text-xs text-slate-500 mt-0.5">Official WireFluid faucet</p>
+      {/* Balance strip — shown when connected */}
+      {address && (
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { label: "WIRE",  val: `${formatToken(wireBalance)} WIRE`,     color: "text-blue-400"   },
+            { label: "BABAR", val: `${formatToken(fanBalance)} BABAR`,     color: "text-green-400"  },
+            { label: "dUSDT", val: `${formatToken(usdtBalance, 6)} dUSDT`, color: "text-yellow-400" },
+          ].map(({ label, val, color }) => (
+            <div key={label} className="card text-center py-3">
+              <p className="text-xs text-slate-500">{label}</p>
+              <p className={`font-bold text-sm mt-0.5 ${color}`}>{loading ? "…" : val}</p>
             </div>
-            <span className="badge badge-blue shrink-0">0.5 WIRE / day</span>
+          ))}
+        </div>
+      )}
+
+      {/* ── WIRE faucet ─────────────────────────────────────────────────────── */}
+      <div className="card space-y-4 border-blue-800/50">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-white text-lg">WIRE Faucet</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Native gas token · Powered by official WireFluid faucet</p>
           </div>
-
-          <p className="text-sm text-slate-400">
-            WIRE is the native gas token. Claim from the official WireFluid faucet — copy your wallet address above and paste it there.
-          </p>
-
-          <div className="bg-slate-800 rounded-xl px-3 py-2 text-xs text-slate-400 space-y-1">
-            <p className="font-semibold text-slate-300">How to claim:</p>
-            <ol className="list-decimal list-inside space-y-1">
-              <li>Copy your wallet address above</li>
-              <li>Click the button below to open the faucet</li>
-              <li>Paste your address and submit</li>
-              <li>WIRE arrives in your wallet within seconds</li>
-            </ol>
-          </div>
-
-          <a
-            href={WIRE_FAUCET_URL}
-            target="_blank"
-            rel="noreferrer"
-            className="btn-primary w-full text-center block py-2.5"
-          >
-            Open Official WIRE Faucet ↗
-          </a>
-
-          <a
-            href={`${EXPLORER_URL}/address/${address ?? ""}`}
-            target="_blank"
-            rel="noreferrer"
-            className="text-xs text-slate-500 hover:text-slate-300 transition-colors text-center block"
-          >
-            View wallet on explorer ↗
-          </a>
+          <span className="badge badge-blue shrink-0">0.5 WIRE / day</span>
         </div>
 
-        {/* ── BABAR Fan Token ── */}
+        <p className="text-sm text-slate-400">
+          Enter your wallet address below. We send your request directly to the official WireFluid faucet — you never leave this page.
+        </p>
+
+        {/* Address input */}
+        <div className="space-y-2">
+          <label className="text-xs text-slate-500 uppercase tracking-wider">Wallet Address</label>
+          <div className="flex gap-2">
+            <input
+              className="input flex-1 font-mono text-sm"
+              placeholder="0x..."
+              value={wireAddress}
+              onChange={(e) => { setWireAddress(e.target.value); setWireStatus("idle"); }}
+            />
+            {address && wireAddress !== address && (
+              <button
+                onClick={() => setWireAddress(address)}
+                className="btn-secondary text-xs px-3 whitespace-nowrap"
+              >
+                Use Mine
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Status feedback */}
+        {wireStatus === "success" && (
+          <div className="flex items-start gap-3 bg-green-950/40 border border-green-800 rounded-xl px-4 py-3">
+            <span className="text-green-400 text-lg shrink-0">✓</span>
+            <p className="text-green-300 text-sm">{wireMessage}</p>
+          </div>
+        )}
+        {wireStatus === "rate_limited" && (
+          <div className="flex items-start gap-3 bg-yellow-950/40 border border-yellow-800 rounded-xl px-4 py-3">
+            <span className="text-yellow-400 text-lg shrink-0">⏳</span>
+            <p className="text-yellow-300 text-sm">{wireMessage}</p>
+          </div>
+        )}
+        {wireStatus === "error" && (
+          <div className="flex items-start gap-3 bg-red-950/40 border border-red-800 rounded-xl px-4 py-3">
+            <span className="text-red-400 text-lg shrink-0">✗</span>
+            <p className="text-red-300 text-sm">{wireMessage}</p>
+          </div>
+        )}
+
+        <button
+          onClick={handleWireRequest}
+          disabled={wireStatus === "pending" || wireStatus === "rate_limited"}
+          className="btn-primary w-full py-3 text-base font-bold"
+        >
+          {wireStatus === "pending"      ? <><span className="spinner" /> Requesting…</> : null}
+          {wireStatus === "rate_limited" ? "Already Claimed — Wait 24h"               : null}
+          {wireStatus === "success"      ? "Request Again"                             : null}
+          {(wireStatus === "idle" || wireStatus === "error") ? "Request 0.5 WIRE" : null}
+        </button>
+      </div>
+
+      {/* ── On-chain faucets ─────────────────────────────────────────────────── */}
+      <div className="grid md:grid-cols-2 gap-6">
+
+        {/* BABAR */}
         <div className="card space-y-4 border-green-800/50">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="font-bold text-white">Fan Token Faucet</h2>
+              <h2 className="font-bold text-white text-lg">Fan Token Faucet</h2>
               <p className="text-xs text-slate-500 mt-0.5">On-chain · 24h cooldown</p>
             </div>
             <span className="badge badge-green shrink-0">1,000 BABAR / day</span>
           </div>
 
           <p className="text-sm text-slate-400">
-            BABAR fan tokens for staking, predictions, and swaps. Claim once every 24 hours directly to your wallet.
+            BABAR fan tokens for staking, predictions, and swaps. Sent directly to your connected wallet.
           </p>
 
-          <div className="bg-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-            <span className="text-slate-500">
-              Reserve: <span className="text-white font-semibold">{loading ? "…" : `${formatToken(fanReserve)} BABAR`}</span>
-            </span>
-            <span className={fanCooldown === 0n ? "text-green-400 font-semibold" : "text-yellow-400"}>
-              {loading ? "…" : fmtCooldown(fanCooldown)}
-            </span>
+          <div className="bg-slate-800 rounded-xl px-4 py-3 space-y-1 text-sm">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Reserve</span>
+              <span className="text-white font-semibold">{loading ? "…" : `${formatToken(fanReserve)} BABAR`}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Your wallet</span>
+              <span className="text-white font-mono text-xs">{address ? `${address.slice(0,8)}…${address.slice(-6)}` : "—"}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Status</span>
+              <span className={fanCooldown === 0n ? "text-green-400 font-semibold" : "text-yellow-400"}>
+                {loading ? "…" : fmtCooldown(fanCooldown)}
+              </span>
+            </div>
           </div>
 
           {!address ? (
-            <div className="bg-slate-800 rounded-xl px-4 py-3 text-center text-slate-500 text-sm">
-              Connect wallet to claim
-            </div>
+            <div className="bg-slate-800 rounded-xl px-4 py-3 text-center text-slate-500 text-sm">Connect wallet to claim</div>
           ) : !p2 ? (
-            <div className="bg-yellow-950/30 border border-yellow-800 rounded-xl px-4 py-3 text-yellow-300 text-xs">
-              Contract not deployed yet.
-            </div>
+            <div className="bg-yellow-950/30 border border-yellow-800 rounded-xl px-4 py-3 text-yellow-300 text-xs">Contract not deployed yet.</div>
           ) : (
             <button
               onClick={handleFanClaim}
               disabled={fanTx.status === "pending" || fanCooldown > 0n}
-              className={`w-full py-2.5 rounded-xl font-bold text-sm transition-all ${
+              className={`w-full py-3 rounded-xl font-bold text-sm transition-all ${
                 fanCooldown > 0n
                   ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"
                   : "btn-primary"
@@ -273,40 +313,46 @@ function FaucetPanel() {
           <TxStatus tx={fanTx} />
         </div>
 
-        {/* ── dUSDT ── */}
+        {/* dUSDT */}
         <div className="card space-y-4 border-yellow-800/50">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="font-bold text-white">dUSDT Faucet</h2>
+              <h2 className="font-bold text-white text-lg">dUSDT Faucet</h2>
               <p className="text-xs text-slate-500 mt-0.5">On-chain · 24h cooldown</p>
             </div>
             <span className="badge badge-yellow shrink-0">1,000 dUSDT / day</span>
           </div>
 
           <p className="text-sm text-slate-400">
-            Demo stablecoin for testing swaps. Mintable on-chain — claim once every 24 hours.
+            Demo stablecoin for swap testing. Minted directly to your connected wallet.
           </p>
 
-          <div className="bg-slate-800 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
-            <span className="text-slate-500">Unlimited mint supply</span>
-            <span className={usdtCooldown === 0n ? "text-green-400 font-semibold" : "text-yellow-400"}>
-              {loading ? "…" : fmtCooldown(usdtCooldown)}
-            </span>
+          <div className="bg-slate-800 rounded-xl px-4 py-3 space-y-1 text-sm">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Supply</span>
+              <span className="text-white font-semibold">Unlimited mint</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Your wallet</span>
+              <span className="text-white font-mono text-xs">{address ? `${address.slice(0,8)}…${address.slice(-6)}` : "—"}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Status</span>
+              <span className={usdtCooldown === 0n ? "text-green-400 font-semibold" : "text-yellow-400"}>
+                {loading ? "…" : fmtCooldown(usdtCooldown)}
+              </span>
+            </div>
           </div>
 
           {!address ? (
-            <div className="bg-slate-800 rounded-xl px-4 py-3 text-center text-slate-500 text-sm">
-              Connect wallet to claim
-            </div>
+            <div className="bg-slate-800 rounded-xl px-4 py-3 text-center text-slate-500 text-sm">Connect wallet to claim</div>
           ) : !p2 ? (
-            <div className="bg-yellow-950/30 border border-yellow-800 rounded-xl px-4 py-3 text-yellow-300 text-xs">
-              Contract not deployed yet.
-            </div>
+            <div className="bg-yellow-950/30 border border-yellow-800 rounded-xl px-4 py-3 text-yellow-300 text-xs">Contract not deployed yet.</div>
           ) : (
             <button
               onClick={handleUsdtClaim}
               disabled={usdtTx.status === "pending" || usdtCooldown > 0n}
-              className={`w-full py-2.5 rounded-xl font-bold text-sm transition-all ${
+              className={`w-full py-3 rounded-xl font-bold text-sm transition-all ${
                 usdtCooldown > 0n
                   ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700"
                   : "btn-primary"
@@ -323,12 +369,11 @@ function FaucetPanel() {
         </div>
       </div>
 
-      {/* Bottom tip */}
+      {/* Tip */}
       <div className="card bg-slate-800/50 text-sm text-slate-400 flex items-start gap-3">
-        <span className="text-blue-400 text-lg shrink-0">i</span>
+        <span className="text-blue-400 shrink-0">💡</span>
         <p>
-          Need more tokens? Use the <a href="/swap" className="text-blue-400 underline">Swap page</a> to exchange between WIRE, BABAR, and dUSDT.
-          After claiming WIRE from the official faucet, you can swap it for BABAR tokens instantly.
+          After claiming WIRE, go to the <a href="/swap" className="text-blue-400 underline">Swap page</a> to exchange it for BABAR fan tokens instantly.
         </p>
       </div>
     </div>
