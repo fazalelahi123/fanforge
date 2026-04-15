@@ -9,10 +9,13 @@ import ConnectModal from "@/components/ConnectModal";
 
 const NAV_LINKS = [
   { href: "/",             label: "Dashboard"    },
-  { href: "/deploy",       label: "Deploy Token" },
+  { href: "/faucet",       label: "Faucet"       },
+  { href: "/swap",         label: "Swap"         },
   { href: "/staking",      label: "Stake & Earn" },
   { href: "/predictions",  label: "Predictions"  },
   { href: "/voting",       label: "Fan Voting"   },
+  { href: "/leaderboard",  label: "Leaderboard"  },
+  { href: "/deploy",       label: "Deploy Token" },
   { href: "/admin",        label: "Admin"        },
 ];
 

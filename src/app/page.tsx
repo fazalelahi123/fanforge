@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useWallet } from "@/lib/WalletContext";
-import { CONTRACT_ADDRESSES, isDeployed, getMissingContracts } from "@/config/contracts";
+import { CONTRACT_ADDRESSES, isDeployed, isPhase2Deployed, getMissingContracts } from "@/config/contracts";
 import { ExplorerAddressLink } from "@/components/ExplorerLink";
-import { getFanTokenContract, getFanStakingContract, formatToken } from "@/lib/web3";
+import { getFanTokenContract, getFanStakingContract, getMockUsdtContract, formatToken, getReadProvider } from "@/lib/web3";
 import { NETWORK_NAME, EXPLORER_URL } from "@/config/network";
 import LiveTransactions from "@/components/LiveTransactions";
 
@@ -19,14 +19,19 @@ interface Stats {
   earned: string;
   marketCount: string;
   milestoneCount: string;
+  wireBalance: string;
+  usdtBalance: string;
 }
 
 const QUICK_LINKS = [
-  { href: "/deploy",      label: "Deploy Fan Token",   desc: "Deploy a new PSL player token",          color: "text-blue-400"  },
-  { href: "/staking",     label: "Stake & Earn",        desc: "Stake tokens, earn season rewards",      color: "text-green-400" },
+  { href: "/faucet",      label: "Token Faucet",        desc: "Claim WIRE, BABAR, and dUSDT daily",    color: "text-cyan-400"   },
+  { href: "/swap",        label: "Swap Tokens",         desc: "Swap between WIRE, BABAR, and dUSDT",  color: "text-pink-400"   },
+  { href: "/staking",     label: "Stake & Earn",        desc: "Stake tokens, earn season rewards",     color: "text-green-400"  },
   { href: "/predictions", label: "Predictions",         desc: "Predict match results on-chain",        color: "text-yellow-400" },
-  { href: "/voting",      label: "Fan Voting",          desc: "Vote for your favourite PSL player",    color: "text-purple-400" },
+  { href: "/leaderboard", label: "Leaderboard",         desc: "Top predictors and stakers",            color: "text-purple-400" },
+  { href: "/voting",      label: "Fan Voting",          desc: "Vote for your favourite PSL player",    color: "text-blue-400"   },
   { href: "/admin",       label: "Admin / Oracle",      desc: "Settle markets, submit milestones",     color: "text-orange-400" },
+  { href: "/deploy",      label: "Deploy Fan Token",    desc: "Deploy a new PSL player token",         color: "text-slate-400"  },
 ];
 
 export default function DashboardPage() {
@@ -36,6 +41,7 @@ export default function DashboardPage() {
 
   const [loadError, setLoadError] = useState<string | null>(null);
   const deployed = isDeployed();
+  const p2       = isPhase2Deployed();
   const missing  = getMissingContracts();
 
   useEffect(() => {
@@ -60,15 +66,36 @@ export default function DashboardPage() {
         ]);
 
         let userBalance = "0";
-        let earned = "0";
+        let earned      = "0";
+        let wireBalance = "—";
+        let usdtBalance = "—";
 
         if (isConnected && address) {
-          const [bal, earn] = await Promise.all([
+          const provider = getReadProvider();
+          const promises: Promise<unknown>[] = [
             token.balanceOf(address),
             staking.earned(address),
-          ]);
-          userBalance = formatToken(bal);
-          earned = formatToken(earn);
+            provider.getBalance(address),
+          ];
+
+          if (p2 && CONTRACT_ADDRESSES.mockUsdt) {
+            try {
+              const usdtContract = getMockUsdtContract();
+              promises.push(usdtContract.balanceOf(address));
+            } catch {
+              promises.push(Promise.resolve(null));
+            }
+          } else {
+            promises.push(Promise.resolve(null));
+          }
+
+          const [bal, earn, wireBal, usdtBal] = await Promise.all(promises);
+          userBalance = formatToken(bal as bigint);
+          earned      = formatToken(earn as bigint);
+          wireBalance = `${formatToken(wireBal as bigint)} WIRE`;
+          if (usdtBal !== null) {
+            usdtBalance = `${formatToken(usdtBal as bigint, 6)} dUSDT`;
+          }
         }
 
         setStats({
@@ -81,6 +108,8 @@ export default function DashboardPage() {
           earned,
           marketCount:    "—",
           milestoneCount: "—",
+          wireBalance,
+          usdtBalance,
         });
       } catch (err: unknown) {
         const msg = (err as { shortMessage?: string; message?: string })?.shortMessage
@@ -129,7 +158,7 @@ export default function DashboardPage() {
       )}
 
       {/* Network / Wallet */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         <StatCard
           label="Network"
           value={NETWORK_NAME}
@@ -143,14 +172,28 @@ export default function DashboardPage() {
           color={isConnected ? "text-green-400" : "text-slate-500"}
         />
         <StatCard
-          label="Your Balance"
+          label="WIRE Balance"
+          value={stats?.wireBalance ?? "—"}
+          sub="Native gas token"
+          color="text-blue-300"
+          loading={loading}
+        />
+        <StatCard
+          label="Fan Token (BABAR)"
           value={stats ? `${stats.userBalance} ${stats.tokenSymbol}` : "—"}
           sub={stats?.playerName}
           color="text-white"
           loading={loading}
         />
         <StatCard
-          label="Your Pending Rewards"
+          label="dUSDT Balance"
+          value={stats?.usdtBalance ?? "—"}
+          sub="Demo stablecoin"
+          color="text-yellow-300"
+          loading={loading}
+        />
+        <StatCard
+          label="Pending Rewards"
           value={stats ? `${stats.earned} ${stats.tokenSymbol}` : "—"}
           sub="From staking"
           color="text-green-400"
@@ -194,7 +237,7 @@ export default function DashboardPage() {
       {/* Quick links */}
       <div>
         <h2 className="font-bold text-white text-lg mb-4">What do you want to do?</h2>
-        <div className="grid md:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4">
           {QUICK_LINKS.map(({ href, label, desc, color }) => (
             <Link key={href} href={href} className="card hover:border-slate-600 transition-colors group">
               <p className={`font-bold ${color} group-hover:underline`}>{label}</p>

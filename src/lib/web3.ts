@@ -5,6 +5,10 @@ import {
   FAN_STAKING_ABI,
   PREDICTION_MARKET_ABI,
   PERFORMANCE_REWARDS_ABI,
+  MOCK_USDT_ABI,
+  WIRE_FAUCET_ABI,
+  FAN_TOKEN_FAUCET_ABI,
+  DEMO_SWAP_ABI,
 } from "@/lib/abis";
 import { CONTRACT_ADDRESSES } from "@/config/contracts";
 
@@ -142,6 +146,22 @@ export function getPredictionMarketContract(signer?: ethers.Signer) {
 
 export function getPerformanceRewardsContract(signer?: ethers.Signer) {
   return new Contract(requireAddress(CONTRACT_ADDRESSES.performanceRewards, "PerformanceRewards"), PERFORMANCE_REWARDS_ABI, signer ?? getReadProvider());
+}
+
+export function getMockUsdtContract(signer?: ethers.Signer) {
+  return new Contract(requireAddress(CONTRACT_ADDRESSES.mockUsdt, "MockUSDT"), MOCK_USDT_ABI, signer ?? getReadProvider());
+}
+
+export function getWireFaucetContract(signer?: ethers.Signer) {
+  return new Contract(requireAddress(CONTRACT_ADDRESSES.wireFaucet, "WireFaucet"), WIRE_FAUCET_ABI, signer ?? getReadProvider());
+}
+
+export function getFanTokenFaucetContract(signer?: ethers.Signer) {
+  return new Contract(requireAddress(CONTRACT_ADDRESSES.fanTokenFaucet, "FanTokenFaucet"), FAN_TOKEN_FAUCET_ABI, signer ?? getReadProvider());
+}
+
+export function getDemoSwapContract(signer?: ethers.Signer) {
+  return new Contract(requireAddress(CONTRACT_ADDRESSES.demoSwap, "DemoSwap"), DEMO_SWAP_ABI, signer ?? getReadProvider());
 }
 
 // ─── Formatting helpers ──────────────────────────────────────────────────────
