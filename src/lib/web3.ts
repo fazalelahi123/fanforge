@@ -159,9 +159,24 @@ export function parseToken(amount: string, decimals = 18): bigint {
 
 export function parseTxError(err: unknown): string {
   if (!err) return "Unknown error";
-  const e = err as { code?: string | number; reason?: string; message?: string; shortMessage?: string };
+  const e = err as { code?: string | number; reason?: string; message?: string; shortMessage?: string; data?: string };
+
   if (e.code === "ACTION_REJECTED" || e.code === 4001) return "Transaction rejected by user.";
   if (e.reason) return e.reason;
+
+  // Decode common OpenZeppelin v5 custom errors by 4-byte selector
+  const data = e.data ?? (e as { error?: { data?: string } }).error?.data ?? "";
+  if (typeof data === "string") {
+    if (data.startsWith("0xe450d38c")) return "Insufficient token balance.";
+    if (data.startsWith("0xfb8f41b2")) return "Insufficient token allowance — approve first.";
+    if (data.startsWith("0x5274afe7")) return "Token transfer failed (SafeERC20).";
+  }
+
+  const msg = e.shortMessage ?? e.message ?? "";
+  if (/insufficient.*balance/i.test(msg))  return "Insufficient token balance.";
+  if (/insufficient.*allowance/i.test(msg)) return "Insufficient allowance — approve first.";
+  if (/unknown custom error/i.test(msg))    return "Transaction failed — check you have enough tokens and approved the contract.";
+
   if (e.shortMessage) return e.shortMessage;
   if (e.message) {
     const match = e.message.match(/revert with reason "(.+?)"/);

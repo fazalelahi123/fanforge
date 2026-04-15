@@ -56,7 +56,8 @@ function PredictionCenter() {
   const [submitTx,    setSubmitTx]    = useState<TxState>(IDLE);
   const [approveTx,   setApproveTx]   = useState<TxState>(IDLE);
   const [claimTxs,    setClaimTxs]    = useState<Record<number, TxState>>({});
-  const [allowance,   setAllowance]   = useState<bigint>(0n);
+  const [allowance,    setAllowance]    = useState<bigint>(0n);
+  const [tokenBalance, setTokenBalance] = useState<bigint>(0n);
 
   const deployed = isDeployed();
 
@@ -97,8 +98,12 @@ function PredictionCenter() {
         setUserPreds(preds);
 
         const token   = getFanTokenContract(CONTRACT_ADDRESSES.fanToken);
-        const allow   = await token.allowance(address, CONTRACT_ADDRESSES.predictionMarket);
+        const [allow, bal] = await Promise.all([
+          token.allowance(address, CONTRACT_ADDRESSES.predictionMarket),
+          token.balanceOf(address),
+        ]);
         setAllowance(allow as bigint);
+        setTokenBalance(bal as bigint);
       }
     } catch {
       // ignore
@@ -161,7 +166,8 @@ function PredictionCenter() {
     }
   };
 
-  const needsApproval = (stakeAmount: bigint) => allowance < stakeAmount;
+  const needsApproval    = (stakeAmount: bigint) => allowance < stakeAmount;
+  const insufficientBal  = (stakeAmount: bigint) => tokenBalance < stakeAmount;
 
   return (
     <div className="space-y-8">
@@ -277,9 +283,14 @@ function PredictionCenter() {
                             <option key={p.id} value={p.id}>{p.name} — {p.team}</option>
                           ))}
                         </select>
-                        {needsApproval(market.stakeAmount) ? (
+                        {insufficientBal(market.stakeAmount) ? (
+                          <div className="text-xs text-red-400 bg-red-950/30 border border-red-800 rounded-lg px-3 py-2">
+                            You need {formatToken(market.stakeAmount)} tokens to predict.{" "}
+                            <a href="/staking" className="underline">Get tokens →</a>
+                          </div>
+                        ) : needsApproval(market.stakeAmount) ? (
                           <button onClick={handleApprove} className="btn-secondary">
-                            {approveTx.status === "pending" ? <span className="spinner" /> : "Approve"}
+                            {approveTx.status === "pending" ? <span className="spinner" /> : "Approve Tokens First"}
                           </button>
                         ) : (
                           <button
