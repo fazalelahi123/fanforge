@@ -17,48 +17,38 @@ import {
 } from "@/lib/web3";
 import { CONTRACT_ADDRESSES, isDeployed, isPhase2Deployed } from "@/config/contracts";
 
-type TokenIn  = "WIRE" | "FAN" | "USDT";
-type TokenOut = "WIRE" | "FAN" | "USDT";
+type Token = "WIRE" | "FAN" | "USDT";
 
-const TOKEN_LABELS: Record<string, string> = {
-  WIRE: "WIRE (native)",
-  FAN:  "BABAR Fan Token",
-  USDT: "dUSDT",
+const TOKEN_META: Record<Token, { label: string; symbol: string; color: string; decimals: number }> = {
+  WIRE: { label: "WIRE",  symbol: "WIRE",  color: "text-blue-400",   decimals: 18 },
+  FAN:  { label: "BABAR", symbol: "BABAR", color: "text-green-400",  decimals: 18 },
+  USDT: { label: "dUSDT", symbol: "dUSDT", color: "text-yellow-400", decimals: 6  },
 };
 
-// Rates: 1 WIRE = 1000 FAN, 1 dUSDT = 100 FAN
-function calcOut(amountStr: string, from: TokenIn, to: TokenOut): string {
-  const n = parseFloat(amountStr);
+function calcOut(amount: string, from: Token, to: Token): string {
+  const n = parseFloat(amount);
   if (!n || n <= 0 || from === to) return "";
-
-  if (from === "WIRE"  && to === "FAN")  return (n * 1000).toLocaleString();
-  if (from === "FAN"   && to === "WIRE") return (n / 1000).toFixed(6);
-  if (from === "USDT"  && to === "FAN")  return (n * 100).toLocaleString();
-  if (from === "FAN"   && to === "USDT") return (n / 100).toFixed(6);
-  // WIRE ↔ USDT: route via FAN (show estimate only)
-  if (from === "WIRE"  && to === "USDT") return ((n * 1000) / 100).toFixed(6);
-  if (from === "USDT"  && to === "WIRE") return ((n * 100) / 1000).toFixed(6);
+  if (from === "WIRE" && to === "FAN")  return (n * 1000).toLocaleString("en", { maximumFractionDigits: 2 });
+  if (from === "FAN"  && to === "WIRE") return (n / 1000).toFixed(6);
+  if (from === "USDT" && to === "FAN")  return (n * 100).toLocaleString("en", { maximumFractionDigits: 2 });
+  if (from === "FAN"  && to === "USDT") return (n / 100).toFixed(6);
   return "";
 }
 
-interface Balances {
-  wire: bigint;
-  fan:  bigint;
-  usdt: bigint;
+const DIRECT_PAIRS: [Token, Token][] = [
+  ["WIRE", "FAN"], ["FAN", "WIRE"],
+  ["USDT", "FAN"], ["FAN", "USDT"],
+];
+
+function isDirectPair(a: Token, b: Token) {
+  return DIRECT_PAIRS.some(([x, y]) => x === a && y === b);
 }
 
-interface Liquidity {
-  wireReserve: bigint;
-  fanReserve:  bigint;
-  usdtReserve: bigint;
-}
+interface Balances  { wire: bigint; fan: bigint; usdt: bigint }
+interface Liquidity { wireReserve: bigint; fanReserve: bigint; usdtReserve: bigint }
 
 export default function SwapPage() {
-  return (
-    <NetworkGuard>
-      <SwapPanel />
-    </NetworkGuard>
-  );
+  return <NetworkGuard><SwapPanel /></NetworkGuard>;
 }
 
 function SwapPanel() {
@@ -66,25 +56,25 @@ function SwapPanel() {
   const p2   = isPhase2Deployed();
   const core = isDeployed();
 
-  const [tokenIn,   setTokenIn]   = useState<TokenIn>("WIRE");
-  const [tokenOut,  setTokenOut]  = useState<TokenOut>("FAN");
-  const [amountIn,  setAmountIn]  = useState("");
-  const [tx,        setTx]        = useState<TxState>(IDLE);
-  const [approveTx, setApproveTx] = useState<TxState>(IDLE);
-  const [balances,  setBalances]  = useState<Balances>({ wire: 0n, fan: 0n, usdt: 0n });
-  const [liquidity, setLiquidity] = useState<Liquidity>({ wireReserve: 0n, fanReserve: 0n, usdtReserve: 0n });
-  const [fanAllowance,  setFanAllowance]  = useState<bigint>(0n);
-  const [usdtAllowance, setUsdtAllowance] = useState<bigint>(0n);
-  const [loading,   setLoading]   = useState(false);
+  const [tokenIn,      setTokenIn]      = useState<Token>("WIRE");
+  const [tokenOut,     setTokenOut]     = useState<Token>("FAN");
+  const [amountIn,     setAmountIn]     = useState("");
+  const [tx,           setTx]           = useState<TxState>(IDLE);
+  const [approveTx,    setApproveTx]    = useState<TxState>(IDLE);
+  const [balances,     setBalances]     = useState<Balances>({ wire: 0n, fan: 0n, usdt: 0n });
+  const [liquidity,    setLiquidity]    = useState<Liquidity>({ wireReserve: 0n, fanReserve: 0n, usdtReserve: 0n });
+  const [fanAllowance, setFanAllowance] = useState<bigint>(0n);
+  const [usdtAllowance,setUsdtAllowance]= useState<bigint>(0n);
+  const [loading,      setLoading]      = useState(false);
 
   const loadInfo = useCallback(async () => {
     if (!p2) return;
     setLoading(true);
     try {
-      const provider   = getReadProvider();
-      const swap       = getDemoSwapContract();
-      const fanToken   = getFanTokenContract(CONTRACT_ADDRESSES.fanToken);
-      const usdtToken  = getMockUsdtContract();
+      const provider  = getReadProvider();
+      const swap      = getDemoSwapContract();
+      const fanToken  = getFanTokenContract(CONTRACT_ADDRESSES.fanToken);
+      const usdtToken = getMockUsdtContract();
 
       const liq = await swap.liquidity() as [bigint, bigint, bigint];
       setLiquidity({ wireReserve: liq[0], fanReserve: liq[1], usdtReserve: liq[2] });
@@ -101,27 +91,47 @@ function SwapPanel() {
         setFanAllowance(fanAllow as bigint);
         setUsdtAllowance(usdtAllow as bigint);
       }
-    } catch {
-      // ignore
-    } finally {
-      setLoading(false);
-    }
+    } catch { /* ignore */ } finally { setLoading(false); }
   }, [address, p2]);
 
   useEffect(() => { loadInfo(); }, [loadInfo]);
 
-  const amountOut = calcOut(amountIn, tokenIn, tokenOut);
+  const getBalance = (t: Token): bigint =>
+    t === "WIRE" ? balances.wire : t === "FAN" ? balances.fan : balances.usdt;
 
-  // Determine if approval is needed
+  const fmtBal = (t: Token) =>
+    formatToken(getBalance(t), TOKEN_META[t].decimals);
+
+  const amountOut = calcOut(amountIn, tokenIn, tokenOut);
+  const direct    = isDirectPair(tokenIn, tokenOut);
+  const samePair  = tokenIn === tokenOut;
+
   const needsApproval = (): boolean => {
     if (!amountIn || parseFloat(amountIn) <= 0) return false;
-    if (tokenIn === "FAN") {
-      try { return fanAllowance < parseToken(amountIn); } catch { return false; }
-    }
-    if (tokenIn === "USDT") {
-      try { return usdtAllowance < parseToken(amountIn, 6); } catch { return false; }
-    }
+    try {
+      if (tokenIn === "FAN")  return fanAllowance  < parseToken(amountIn, 18);
+      if (tokenIn === "USDT") return usdtAllowance < parseToken(amountIn, 6);
+    } catch { /* ignore */ }
     return false;
+  };
+
+  const flip = () => {
+    setTokenIn(tokenOut); setTokenOut(tokenIn);
+    setAmountIn(""); setTx(IDLE); setApproveTx(IDLE);
+  };
+
+  const setMax = () => {
+    const bal = getBalance(tokenIn);
+    const decimals = TOKEN_META[tokenIn].decimals;
+    const formatted = ethers.formatUnits(bal, decimals);
+    // Leave a small buffer for WIRE gas
+    if (tokenIn === "WIRE") {
+      const n = parseFloat(formatted);
+      setAmountIn(n > 0.01 ? (n - 0.01).toFixed(6) : "0");
+    } else {
+      setAmountIn(formatted);
+    }
+    setTx(IDLE); setApproveTx(IDLE);
   };
 
   const handleApprove = async () => {
@@ -129,24 +139,17 @@ function SwapPanel() {
     try {
       const provider = await getWriteProvider();
       const signer   = await provider.getSigner();
-      let appTx;
-      if (tokenIn === "FAN") {
-        const fan = getFanTokenContract(CONTRACT_ADDRESSES.fanToken, signer);
-        appTx = await fan.approve(CONTRACT_ADDRESSES.demoSwap, ethers.MaxUint256);
-      } else {
-        const usdt = getMockUsdtContract(signer);
-        appTx = await usdt.approve(CONTRACT_ADDRESSES.demoSwap, ethers.MaxUint256);
-      }
+      const appTx = tokenIn === "FAN"
+        ? await getFanTokenContract(CONTRACT_ADDRESSES.fanToken, signer).approve(CONTRACT_ADDRESSES.demoSwap, ethers.MaxUint256)
+        : await getMockUsdtContract(signer).approve(CONTRACT_ADDRESSES.demoSwap, ethers.MaxUint256);
       await appTx.wait();
-      setApproveTx({ status: "success", hash: appTx.hash, message: "Approved." });
+      setApproveTx({ status: "success", hash: appTx.hash, message: "Approved!" });
       await loadInfo();
-    } catch (err) {
-      setApproveTx({ status: "error", message: parseTxError(err) });
-    }
+    } catch (err) { setApproveTx({ status: "error", message: parseTxError(err) }); }
   };
 
   const handleSwap = async () => {
-    if (!amountIn || parseFloat(amountIn) <= 0) return;
+    if (!amountIn || parseFloat(amountIn) <= 0 || !direct) return;
     setTx({ status: "pending" });
     try {
       const provider = await getWriteProvider();
@@ -154,195 +157,269 @@ function SwapPanel() {
       const swap     = getDemoSwapContract(signer);
       let swapTx;
 
-      if (tokenIn === "WIRE" && tokenOut === "FAN") {
-        const value = ethers.parseEther(amountIn);
-        swapTx = await swap.swapWireForFan({ value });
-      } else if (tokenIn === "FAN" && tokenOut === "WIRE") {
+      if (tokenIn === "WIRE" && tokenOut === "FAN")
+        swapTx = await swap.swapWireForFan({ value: ethers.parseEther(amountIn) });
+      else if (tokenIn === "FAN"  && tokenOut === "WIRE")
         swapTx = await swap.swapFanForWire(parseToken(amountIn));
-      } else if (tokenIn === "USDT" && tokenOut === "FAN") {
+      else if (tokenIn === "USDT" && tokenOut === "FAN")
         swapTx = await swap.swapUsdtForFan(parseToken(amountIn, 6));
-      } else if (tokenIn === "FAN" && tokenOut === "USDT") {
+      else if (tokenIn === "FAN"  && tokenOut === "USDT")
         swapTx = await swap.swapFanForUsdt(parseToken(amountIn));
-      } else {
-        throw new Error("This swap pair is not directly supported. Try swapping via FAN as intermediary.");
-      }
+      else throw new Error("Unsupported pair");
 
       await swapTx.wait();
-      setTx({ status: "success", hash: swapTx.hash, message: `Swapped ${amountIn} ${tokenIn} → ~${amountOut} ${tokenOut}` });
+      setTx({ status: "success", hash: swapTx.hash, message: `Swapped ${amountIn} ${TOKEN_META[tokenIn].symbol} → ${amountOut} ${TOKEN_META[tokenOut].symbol}` });
       setAmountIn("");
       await loadInfo();
-    } catch (err) {
-      setTx({ status: "error", message: parseTxError(err) });
-    }
+    } catch (err) { setTx({ status: "error", message: parseTxError(err) }); }
   };
-
-  const getBalance = (token: TokenIn | TokenOut): string => {
-    if (token === "WIRE") return `${formatToken(balances.wire)} WIRE`;
-    if (token === "FAN")  return `${formatToken(balances.fan)} BABAR`;
-    return `${formatToken(balances.usdt, 6)} dUSDT`;
-  };
-
-  const directPair = (tokenIn === "WIRE" && tokenOut === "FAN") ||
-                     (tokenIn === "FAN"  && tokenOut === "WIRE") ||
-                     (tokenIn === "USDT" && tokenOut === "FAN")  ||
-                     (tokenIn === "FAN"  && tokenOut === "USDT");
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {/* Header */}
       <div>
-        <h1 className="text-2xl font-black text-white">Swap Tokens</h1>
-        <p className="text-slate-400 mt-1 text-sm">
-          Fixed-rate demo DEX. Swap WIRE, BABAR fan tokens, and dUSDT.
-        </p>
+        <h1 className="text-2xl font-black text-white">Swap</h1>
+        <p className="text-slate-400 mt-1 text-sm">Fixed-rate DEX · 1 WIRE = 1,000 BABAR · 1 dUSDT = 100 BABAR</p>
       </div>
 
       {!core && (
         <div className="card border-yellow-700 bg-yellow-950/30 text-yellow-300 text-sm">
-          Core contracts not deployed yet.
+          Contracts not deployed yet.
         </div>
       )}
-
       {core && !p2 && (
         <div className="card border-yellow-700 bg-yellow-950/30 text-yellow-300 text-sm">
-          Swap contract not deployed yet. Run <code className="bg-slate-800 px-1 rounded">npm run deploy:new</code>.
+          Swap contract not deployed. Run <code className="bg-slate-800 px-1 rounded">npm run deploy:new</code>.
         </div>
       )}
 
-      {/* Rates */}
-      <div className="grid grid-cols-2 gap-4">
-        <div className="card text-center">
-          <p className="text-xs text-slate-500 uppercase tracking-wider">Rate</p>
-          <p className="text-white font-bold mt-1">1 WIRE = 1,000 BABAR</p>
-        </div>
-        <div className="card text-center">
-          <p className="text-xs text-slate-500 uppercase tracking-wider">Rate</p>
-          <p className="text-white font-bold mt-1">1 dUSDT = 100 BABAR</p>
-        </div>
-      </div>
+      <div className="grid md:grid-cols-[1fr_300px] gap-6 items-start">
 
-      {/* Liquidity */}
-      <div className="card space-y-2">
-        <h2 className="font-bold text-white text-sm">DEX Liquidity</h2>
-        <div className="grid grid-cols-3 gap-3 text-sm">
-          <div className="bg-slate-800 rounded-lg px-3 py-2">
-            <p className="text-xs text-slate-500">WIRE Reserve</p>
-            <p className="font-semibold text-blue-400">{loading ? "…" : `${formatToken(liquidity.wireReserve)} WIRE`}</p>
-          </div>
-          <div className="bg-slate-800 rounded-lg px-3 py-2">
-            <p className="text-xs text-slate-500">FAN Reserve</p>
-            <p className="font-semibold text-green-400">{loading ? "…" : `${formatToken(liquidity.fanReserve)} BABAR`}</p>
-          </div>
-          <div className="bg-slate-800 rounded-lg px-3 py-2">
-            <p className="text-xs text-slate-500">dUSDT Reserve</p>
-            <p className="font-semibold text-yellow-400">{loading ? "…" : `${formatToken(liquidity.usdtReserve, 6)} dUSDT`}</p>
-          </div>
-        </div>
-      </div>
+        {/* ── Swap card ── */}
+        <div className="card space-y-1">
 
-      {/* Swap box */}
-      <div className="card space-y-4 max-w-lg">
-        {/* From */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-sm text-slate-400">You Send</label>
-            {address && <span className="text-xs text-slate-500">Balance: {getBalance(tokenIn)}</span>}
-          </div>
-          <div className="flex gap-2">
-            <input
-              className="input flex-1"
-              type="number"
-              placeholder="0.0"
-              min="0"
-              value={amountIn}
-              onChange={(e) => { setAmountIn(e.target.value); setTx(IDLE); setApproveTx(IDLE); }}
-            />
-            <select
-              className="select w-32"
-              value={tokenIn}
-              onChange={(e) => { setTokenIn(e.target.value as TokenIn); setTx(IDLE); setApproveTx(IDLE); }}
-            >
-              <option value="WIRE">WIRE</option>
-              <option value="FAN">BABAR</option>
-              <option value="USDT">dUSDT</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Arrow */}
-        <div className="flex items-center justify-center">
-          <button
-            className="text-slate-400 hover:text-white transition-colors text-xl"
-            onClick={() => {
-              const prev = tokenIn;
-              setTokenIn(tokenOut as TokenIn);
-              setTokenOut(prev as TokenOut);
-              setAmountIn("");
-              setTx(IDLE);
-              setApproveTx(IDLE);
-            }}
-          >
-            ⇅
-          </button>
-        </div>
-
-        {/* To */}
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <label className="text-sm text-slate-400">You Receive (estimate)</label>
-            {address && <span className="text-xs text-slate-500">Balance: {getBalance(tokenOut)}</span>}
-          </div>
-          <div className="flex gap-2">
-            <div className="input flex-1 bg-slate-700 text-slate-300 cursor-not-allowed">
-              {amountOut || "0.0"}
+          {/* YOU PAY */}
+          <div className="bg-slate-800 rounded-xl p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-500 uppercase tracking-wider">You Pay</span>
+              {address && (
+                <button
+                  onClick={setMax}
+                  className="text-xs text-slate-500 hover:text-white transition-colors"
+                >
+                  Balance: <span className={TOKEN_META[tokenIn].color}>{fmtBal(tokenIn)}</span>
+                  <span className="ml-1 underline">Max</span>
+                </button>
+              )}
             </div>
-            <select
-              className="select w-32"
-              value={tokenOut}
-              onChange={(e) => { setTokenOut(e.target.value as TokenOut); setTx(IDLE); setApproveTx(IDLE); }}
+            <div className="flex items-center gap-3">
+              <input
+                className="flex-1 bg-transparent text-2xl font-bold text-white placeholder-slate-600 outline-none min-w-0"
+                type="number"
+                placeholder="0"
+                min="0"
+                value={amountIn}
+                onChange={(e) => { setAmountIn(e.target.value); setTx(IDLE); setApproveTx(IDLE); }}
+              />
+              {/* Token selector */}
+              <div className="relative shrink-0">
+                <select
+                  className="appearance-none bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm pl-3 pr-8 py-2 rounded-xl border border-slate-600 cursor-pointer outline-none transition-colors"
+                  value={tokenIn}
+                  onChange={(e) => { setTokenIn(e.target.value as Token); setTx(IDLE); setApproveTx(IDLE); }}
+                >
+                  <option value="WIRE">WIRE</option>
+                  <option value="FAN">BABAR</option>
+                  <option value="USDT">dUSDT</option>
+                </select>
+                <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▼</span>
+              </div>
+            </div>
+            {/* Quick amount presets */}
+            {p2 && address && (
+              <div className="flex gap-2 flex-wrap pt-1">
+                {["25%", "50%", "75%", "Max"].map((pct) => {
+                  const bal    = getBalance(tokenIn);
+                  const dec    = TOKEN_META[tokenIn].decimals;
+                  const total  = parseFloat(ethers.formatUnits(bal, dec));
+                  const factor = pct === "Max" ? 1 : parseInt(pct) / 100;
+                  const val    = tokenIn === "WIRE"
+                    ? Math.max(0, total * factor - 0.01).toFixed(6)
+                    : (total * factor).toFixed(dec === 6 ? 4 : 2);
+                  return (
+                    <button
+                      key={pct}
+                      onClick={() => { setAmountIn(val); setTx(IDLE); setApproveTx(IDLE); }}
+                      className="text-xs px-2 py-1 bg-slate-700 hover:bg-slate-600 text-slate-400 hover:text-white rounded-lg border border-slate-600 transition-colors"
+                    >
+                      {pct}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Flip button */}
+          <div className="flex justify-center py-1">
+            <button
+              onClick={flip}
+              className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-slate-400 hover:text-white transition-all hover:rotate-180 duration-300"
             >
-              <option value="WIRE">WIRE</option>
-              <option value="FAN">BABAR</option>
-              <option value="USDT">dUSDT</option>
-            </select>
+              ↕
+            </button>
+          </div>
+
+          {/* YOU RECEIVE */}
+          <div className="bg-slate-800 rounded-xl p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-500 uppercase tracking-wider">You Receive</span>
+              {address && (
+                <span className="text-xs text-slate-500">
+                  Balance: <span className={TOKEN_META[tokenOut].color}>{fmtBal(tokenOut)}</span>
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="flex-1 text-2xl font-bold text-slate-300 min-w-0 truncate">
+                {amountOut || <span className="text-slate-600">0</span>}
+              </div>
+              <div className="relative shrink-0">
+                <select
+                  className="appearance-none bg-slate-700 hover:bg-slate-600 text-white font-bold text-sm pl-3 pr-8 py-2 rounded-xl border border-slate-600 cursor-pointer outline-none transition-colors"
+                  value={tokenOut}
+                  onChange={(e) => { setTokenOut(e.target.value as Token); setTx(IDLE); setApproveTx(IDLE); }}
+                >
+                  <option value="WIRE">WIRE</option>
+                  <option value="FAN">BABAR</option>
+                  <option value="USDT">dUSDT</option>
+                </select>
+                <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▼</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Rate info */}
+          {!samePair && amountIn && parseFloat(amountIn) > 0 && direct && (
+            <div className="flex items-center justify-between text-xs text-slate-500 px-1 pt-1">
+              <span>Rate</span>
+              <span>
+                1 {TOKEN_META[tokenIn].symbol} = {calcOut("1", tokenIn, tokenOut)} {TOKEN_META[tokenOut].symbol}
+              </span>
+            </div>
+          )}
+
+          {/* Warnings */}
+          {samePair && (
+            <p className="text-xs text-red-400 px-1">Select two different tokens.</p>
+          )}
+          {!samePair && !direct && (
+            <div className="bg-yellow-950/30 border border-yellow-800 rounded-xl px-4 py-3 text-xs text-yellow-300">
+              WIRE ↔ dUSDT has no direct pool. Swap in two steps: WIRE → BABAR first, then BABAR → dUSDT.
+            </div>
+          )}
+
+          {/* Action button */}
+          <div className="pt-2 space-y-2">
+            {!address ? (
+              <div className="bg-slate-800 rounded-xl px-4 py-4 text-center text-slate-500 text-sm">
+                Connect your wallet to swap
+              </div>
+            ) : needsApproval() ? (
+              <>
+                <button
+                  onClick={handleApprove}
+                  disabled={!p2 || approveTx.status === "pending"}
+                  className="btn-secondary w-full py-3 text-base font-bold rounded-xl"
+                >
+                  {approveTx.status === "pending"
+                    ? <><span className="spinner" /> Approving…</>
+                    : `Approve ${TOKEN_META[tokenIn].symbol}`}
+                </button>
+                <TxStatus tx={approveTx} />
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={handleSwap}
+                  disabled={!p2 || !amountIn || parseFloat(amountIn) <= 0 || samePair || !direct || tx.status === "pending"}
+                  className="btn-primary w-full py-3 text-base font-bold rounded-xl"
+                >
+                  {tx.status === "pending"
+                    ? <><span className="spinner" /> Swapping…</>
+                    : samePair
+                    ? "Select tokens"
+                    : !direct
+                    ? "No direct pool"
+                    : !amountIn || parseFloat(amountIn) <= 0
+                    ? "Enter an amount"
+                    : `Swap ${TOKEN_META[tokenIn].symbol} → ${TOKEN_META[tokenOut].symbol}`}
+                </button>
+                <TxStatus tx={tx} />
+              </>
+            )}
           </div>
         </div>
 
-        {tokenIn === tokenOut && (
-          <p className="text-xs text-red-400">Select different tokens to swap.</p>
-        )}
+        {/* ── Side panel: balances + liquidity ── */}
+        <div className="space-y-4">
+          {/* Your balances */}
+          {address && (
+            <div className="card space-y-3">
+              <h2 className="text-sm font-bold text-white">Your Balances</h2>
+              {(["WIRE", "FAN", "USDT"] as Token[]).map((t) => (
+                <div key={t} className="flex items-center justify-between">
+                  <span className="text-sm text-slate-400">{TOKEN_META[t].label}</span>
+                  <span className={`font-semibold text-sm ${TOKEN_META[t].color}`}>
+                    {loading ? "…" : `${fmtBal(t)} ${TOKEN_META[t].symbol}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
 
-        {!directPair && tokenIn !== tokenOut && (
-          <p className="text-xs text-yellow-400">
-            WIRE ↔ dUSDT is not a direct pair. Swap via BABAR as an intermediary (two steps).
-          </p>
-        )}
+          {/* Pool reserves */}
+          <div className="card space-y-3">
+            <h2 className="text-sm font-bold text-white">Pool Reserves</h2>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-400">WIRE</span>
+                <span className="text-blue-400 font-semibold">
+                  {loading ? "…" : `${formatToken(liquidity.wireReserve)} WIRE`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-400">BABAR</span>
+                <span className="text-green-400 font-semibold">
+                  {loading ? "…" : `${formatToken(liquidity.fanReserve)} BABAR`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-slate-400">dUSDT</span>
+                <span className="text-yellow-400 font-semibold">
+                  {loading ? "…" : `${formatToken(liquidity.usdtReserve, 6)} dUSDT`}
+                </span>
+              </div>
+            </div>
+          </div>
 
-        {/* Action */}
-        {!address ? (
-          <p className="text-sm text-slate-500 text-center">Connect wallet to swap.</p>
-        ) : needsApproval() ? (
-          <>
-            <button
-              onClick={handleApprove}
-              disabled={!p2 || approveTx.status === "pending"}
-              className="btn-secondary w-full"
-            >
-              {approveTx.status === "pending" ? <><span className="spinner" /> Approving…</> : `Approve ${tokenIn === "FAN" ? "BABAR" : "dUSDT"} First`}
-            </button>
-            <TxStatus tx={approveTx} />
-          </>
-        ) : (
-          <>
-            <button
-              onClick={handleSwap}
-              disabled={!p2 || !amountIn || parseFloat(amountIn) <= 0 || tokenIn === tokenOut || !directPair || tx.status === "pending"}
-              className="btn-primary w-full"
-            >
-              {tx.status === "pending" ? <><span className="spinner" /> Swapping…</> : "Swap"}
-            </button>
-            <TxStatus tx={tx} />
-          </>
-        )}
+          {/* Fixed rates */}
+          <div className="card space-y-2 text-sm">
+            <h2 className="text-sm font-bold text-white">Exchange Rates</h2>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>1 WIRE</span><span className="text-white">= 1,000 BABAR</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>1 dUSDT</span><span className="text-white">= 100 BABAR</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>1 BABAR</span><span className="text-white">= 0.001 WIRE</span>
+            </div>
+            <div className="flex items-center justify-between text-slate-400">
+              <span>1 BABAR</span><span className="text-white">= 0.01 dUSDT</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
