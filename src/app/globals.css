@@ -1,0 +1,72 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --brand: #2563EB;
+}
+
+body {
+  @apply bg-slate-950 text-slate-100 antialiased;
+}
+
+/* Card */
+.card {
+  @apply bg-slate-900 border border-slate-800 rounded-xl p-6;
+}
+
+/* Input */
+.input {
+  @apply w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5
+    text-slate-100 placeholder-slate-500
+    focus:outline-none focus:ring-2 focus:ring-brand focus:border-transparent
+    disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+/* Select */
+.select {
+  @apply w-full bg-slate-800 border border-slate-700 rounded-lg px-4 py-2.5
+    text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand
+    disabled:opacity-50;
+}
+
+/* Buttons */
+.btn {
+  @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg
+    font-semibold text-sm transition-all duration-150
+    disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+.btn-primary {
+  @apply btn bg-brand text-white hover:bg-brand-light active:scale-95;
+}
+
+.btn-secondary {
+  @apply btn bg-slate-800 text-slate-200 border border-slate-700
+    hover:bg-slate-700 active:scale-95;
+}
+
+.btn-danger {
+  @apply btn bg-red-600 text-white hover:bg-red-500 active:scale-95;
+}
+
+/* Status badges */
+.badge {
+  @apply inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium;
+}
+
+.badge-green  { @apply badge bg-green-900 text-green-300; }
+.badge-yellow { @apply badge bg-yellow-900 text-yellow-300; }
+.badge-blue   { @apply badge bg-blue-900 text-blue-300; }
+.badge-red    { @apply badge bg-red-900 text-red-300; }
+.badge-gray   { @apply badge bg-slate-800 text-slate-400; }
+
+/* Table */
+.table-row-hover { @apply hover:bg-slate-800/50 transition-colors; }
+
+/* Spinner */
+@keyframes spin { to { transform: rotate(360deg); } }
+.spinner {
+  @apply inline-block w-4 h-4 border-2 border-current border-t-transparent rounded-full;
+  animation: spin 0.7s linear infinite;
+}
