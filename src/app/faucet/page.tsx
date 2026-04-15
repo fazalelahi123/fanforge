@@ -27,6 +27,13 @@ function fmtCooldown(secs: bigint): string {
 
 type WireStatus = "idle" | "pending" | "success" | "error" | "rate_limited";
 
+interface WireResponse {
+  message?: string;
+  error?:   string;
+  reset?:   string; // e.g. "15/04/2026, 23:04:43"
+  [key: string]: unknown;
+}
+
 export default function FaucetPage() {
   return (
     <NetworkGuard>
@@ -44,6 +51,7 @@ function FaucetPanel() {
   const [wireAddress,  setWireAddress]  = useState("");
   const [wireStatus,   setWireStatus]   = useState<WireStatus>("idle");
   const [wireMessage,  setWireMessage]  = useState("");
+  const [wireReset,    setWireReset]    = useState<string | null>(null);
 
   // On-chain faucet state
   const [fanCooldown,  setFanCooldown]  = useState<bigint>(0n);
@@ -104,6 +112,7 @@ function FaucetPanel() {
 
     setWireStatus("pending");
     setWireMessage("");
+    setWireReset(null);
 
     try {
       const res  = await fetch("/api/wire-faucet", {
@@ -111,18 +120,22 @@ function FaucetPanel() {
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ address: addr }),
       });
-      const data = await res.json() as Record<string, string>;
+      const data = await res.json() as WireResponse;
+      const raw  = JSON.stringify(data).toLowerCase();
 
-      if (res.status === 429 || /rate.limit|already.claimed|too.many|wait/i.test(JSON.stringify(data))) {
+      if (res.status === 429 || /rate.limit|already.claimed|too.many/i.test(raw)) {
         setWireStatus("rate_limited");
-        setWireMessage(data.message ?? data.error ?? "You have already claimed recently. Please wait 24 hours.");
+        setWireMessage(data.message ?? data.error ?? "Rate limit exceeded.");
+        setWireReset(data.reset ?? null);
       } else if (res.ok) {
         setWireStatus("success");
-        setWireMessage(data.message ?? "WIRE tokens have been sent to your wallet!");
+        setWireMessage(data.message ?? "10 WIRE has been sent to your wallet!");
+        setWireReset(null);
         await loadInfo();
       } else {
         setWireStatus("error");
         setWireMessage(data.message ?? data.error ?? "Request failed. Try again shortly.");
+        setWireReset(data.reset ?? null);
       }
     } catch {
       setWireStatus("error");
@@ -195,12 +208,20 @@ function FaucetPanel() {
             <h2 className="font-bold text-white text-lg">WIRE Faucet</h2>
             <p className="text-xs text-slate-500 mt-0.5">Native gas token · Powered by official WireFluid faucet</p>
           </div>
-          <span className="badge badge-blue shrink-0">0.5 WIRE / day</span>
+          <span className="badge badge-blue shrink-0">10 WIRE / 12h</span>
         </div>
 
         <p className="text-sm text-slate-400">
           Enter your wallet address below. We send your request directly to the official WireFluid faucet — you never leave this page.
         </p>
+
+        {/* Official faucet info */}
+        <div className="bg-slate-800/60 border border-slate-700 rounded-xl px-4 py-3 text-xs text-slate-400 space-y-1">
+          <p className="font-semibold text-slate-300 mb-1">Official faucet rules</p>
+          <p>• <span className="text-white">10 WIRE</span> test tokens per request</p>
+          <p>• <span className="text-white">1 request per 12 hours</span> per address</p>
+          <p>• Only valid EVM addresses accepted</p>
+        </div>
 
         {/* Address input */}
         <div className="space-y-2">
@@ -231,9 +252,16 @@ function FaucetPanel() {
           </div>
         )}
         {wireStatus === "rate_limited" && (
-          <div className="flex items-start gap-3 bg-yellow-950/40 border border-yellow-800 rounded-xl px-4 py-3">
-            <span className="text-yellow-400 text-lg shrink-0">⏳</span>
-            <p className="text-yellow-300 text-sm">{wireMessage}</p>
+          <div className="bg-yellow-950/40 border border-yellow-800 rounded-xl px-4 py-3 space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-yellow-400">⏳</span>
+              <p className="text-yellow-300 text-sm font-semibold">{wireMessage}</p>
+            </div>
+            {wireReset && (
+              <p className="text-yellow-400/70 text-xs pl-6">
+                Reset: <span className="text-yellow-300 font-mono">{wireReset}</span>
+              </p>
+            )}
           </div>
         )}
         {wireStatus === "error" && (
@@ -248,10 +276,10 @@ function FaucetPanel() {
           disabled={wireStatus === "pending" || wireStatus === "rate_limited"}
           className="btn-primary w-full py-3 text-base font-bold"
         >
-          {wireStatus === "pending"      ? <><span className="spinner" /> Requesting…</> : null}
-          {wireStatus === "rate_limited" ? "Already Claimed — Wait 24h"               : null}
-          {wireStatus === "success"      ? "Request Again"                             : null}
-          {(wireStatus === "idle" || wireStatus === "error") ? "Request 0.5 WIRE" : null}
+          {wireStatus === "pending"      ? <><span className="spinner" /> Requesting…</>                              : null}
+          {wireStatus === "rate_limited" ? `Rate Limited — Resets ${wireReset ?? "in 12h"}`                         : null}
+          {wireStatus === "success"      ? "Request Again"                                                           : null}
+          {(wireStatus === "idle" || wireStatus === "error") ? "Request 10 WIRE" : null}
         </button>
       </div>
 
