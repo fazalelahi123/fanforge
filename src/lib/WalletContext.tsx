@@ -59,8 +59,21 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     setError(null);
     setIsConnecting(true);
     try {
+      // Step 1 — request account access (MetaMask popup 1)
       const accounts = await requestAccounts();
       if (accounts.length === 0) throw new Error("No accounts returned");
+
+      // Step 2 — request ownership signature (MetaMask popup 2)
+      const message =
+        `Welcome to FanForge!\n\n` +
+        `Sign this message to verify you own this wallet.\n\n` +
+        `Address: ${accounts[0]}\n` +
+        `Timestamp: ${Date.now()}`;
+      await (window.ethereum as NonNullable<typeof window.ethereum>).request({
+        method: "personal_sign",
+        params: [message, accounts[0]],
+      });
+
       setAddress(accounts[0]);
       await refreshChainId();
     } catch (err) {
